@@ -17,9 +17,9 @@ import { buildReport, formatReport, sessionFile, withSubagents } from "./report.
 
 const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
 
-  budgie init [--agent claude|gemini] [--project [DIR]] [--yes] [--dry-run] [--no-statusline]
+  budgie init [--agent claude|codex|gemini] [--project [DIR]] [--yes] [--dry-run] [--no-statusline]
         add agentbudgie's hooks to the agent (your user settings, or one project's); Claude Code by default
-  budgie uninstall [--agent claude|gemini] [--project [DIR]] [--yes]
+  budgie uninstall [--agent claude|codex|gemini] [--project [DIR]] [--yes]
         remove exactly what init added
   budgie status [--session ID]
         this session's use against its limits
@@ -96,7 +96,8 @@ async function init(args: string[]): Promise<void> {
     return;
   }
   applyInit(plan, version());
-  console.log(`\nDone. New ${agent === "gemini" ? "Gemini CLI" : "Claude Code"} sessions are guarded. Limits: \`budgie status\`; change them in ~/.agentbudgie/config.json.`);
+  if (agent === "codex") console.log("\nCodex runs a new hook only after you trust it: start Codex, type /hooks and trust agentbudgie's hooks.");
+  console.log(`\nDone. New ${{ claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI" }[agent]} sessions are guarded. Limits: \`budgie status\`; change them in ~/.agentbudgie/config.json.`);
 }
 
 async function uninstall(args: string[]): Promise<void> {

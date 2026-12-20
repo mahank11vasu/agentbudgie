@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 import { home } from "./config.js";
 
 export const MARK = "agentbudgie";
-export type AgentName = "claude" | "gemini";
-export const AGENTS: AgentName[] = ["claude", "gemini"];
+export type AgentName = "claude" | "gemini" | "codex";
+export const AGENTS: AgentName[] = ["claude", "codex", "gemini"];
 
 interface AgentSpec {
   events: { event: string; matcher?: string }[];
@@ -55,6 +55,23 @@ const SPECS: Record<AgentName, AgentSpec> = {
       ? join(resolve(project), ".gemini", "settings.json")
       : join(homedir(), ".gemini", "settings.json"),
     hook: (command) => ({ name: MARK, type: "command", command, timeout: TIMEOUT_S * 1000 }),
+    statusLine: false,
+  },
+  // Codex: same file shape as Claude Code, timeouts in seconds. https://learn.chatgpt.com/docs/hooks
+  // Codex runs a hook only once it's trusted: after init, open /hooks in Codex and trust agentbudgie's.
+  codex: {
+    events: [
+      { event: "SessionStart" },
+      { event: "UserPromptSubmit" },
+      { event: "PreToolUse", matcher: "*" },
+      { event: "PostToolUse", matcher: "*" },
+      { event: "PostCompact" },
+      { event: "Stop" },
+    ],
+    settingsPath: (project) => project
+      ? join(resolve(project), ".codex", "hooks.json")
+      : join(process.env.CODEX_HOME || join(homedir(), ".codex"), "hooks.json"),
+    hook: (command) => ({ type: "command", command, timeout: TIMEOUT_S }),
     statusLine: false,
   },
 };
