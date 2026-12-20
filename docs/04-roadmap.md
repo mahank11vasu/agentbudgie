@@ -1,0 +1,57 @@
+# 04 · Roadmap
+
+Each step is one branch (`step-N-short-name`), built in small commits, and ends with something we can see. A step is merged into `main` only when its "done when" is met.
+
+## Step 0: Planning docs ✅
+
+Docs, licence, folder layout.
+
+## Step 1: Count and stop (Claude Code)
+
+- `budgie init` adds the hooks to Claude Code's settings and shows the change first. `budgie uninstall` removes exactly that.
+- Read token use from the session file, only the new lines each time.
+- Budgets per session: tokens, turns, minutes. Defaults in the config.
+- A heads-up to the agent at 50% and 80%. At 100%, tool calls are refused with a one-line reason.
+- `budgie status` shows the current session's use and limits.
+- **Done when:** in a real session with a small budget, the agent gets the heads-ups, is stopped at the limit, and nothing breaks when agentbudgie is broken or missing.
+
+## Step 2: Loop and re-read stops
+
+- The same tool with the same input N times in a row: refuse it, and tell the agent what it's repeating.
+- The same failing command 3 times: refuse it, and suggest a different approach.
+- A file read again with no change since the last read: refuse it, and point to the earlier read.
+- Big tool output: warn the agent and suggest a smaller command.
+- **Done when:** run against recorded real sessions, it catches the loops we know about and makes no false stops in a normal day's sessions.
+
+## Step 3: Save points and extend
+
+- When a budget stops the session, write `.agentbudgie/savepoint-<time>.md` in the project: the task, files touched, commands run, and what the agent said was left.
+- `budgie extend 100k` (or `+20 turns`) to keep going on purpose.
+- At the start of the next session, offer the latest save point to the agent.
+- **Done when:** a stopped session can be picked up in a new one without re-explaining the task.
+
+## Step 4: Report
+
+- `budgie report` for the last session, or `--days 7`.
+- Tokens by tool, the most re-read files, loops caught, biggest outputs, and the share that was waste.
+- `--json` for scripts.
+- **Done when:** on a week of our own sessions, the report shows where the waste was, and the numbers match the session files.
+
+## Step 5: Codex and Gemini CLI
+
+- The same rules through Codex hooks (`hooks.json`) and Gemini CLI hooks (`settings.json`).
+- One rule engine, small adapters per agent.
+- **Done when:** the Step 1 to 3 checks pass on both.
+
+## Step 6: Package and launch
+
+- npm package, Claude Code plugin, README with a demo GIF.
+- A week of real use on our own machine with no wrong stops.
+- Go public only after we say yes (see [05](05-licence-and-launch.md)).
+- **Done when:** `npx agentbudgie init` works on a clean Mac, Linux and Windows machine.
+
+## Later ideas (not planned)
+
+- A single binary for machines without Node.
+- A shared team budget.
+- A small menu bar widget.
