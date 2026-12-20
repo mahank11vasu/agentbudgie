@@ -13,7 +13,8 @@ function num(v: unknown): number {
 }
 
 /** One session file line's token use: per reply (added up), or the session's total so far. */
-export type LineUsage = { id?: string; tokens: Tokens; total?: boolean } | undefined;
+export interface PlanLimits { fiveHourPercent?: number; fiveHourResetsAt?: number; weeklyPercent?: number; weeklyResetsAt?: number }
+export type LineUsage = { id?: string; tokens: Tokens; total?: boolean; limits?: PlanLimits } | undefined;
 export type UsageParser = (line: string) => LineUsage;
 
 /** Claude Code: assistant lines carry message.usage; one reply can be written on several lines. */
@@ -69,6 +70,7 @@ export function readNewUsage(s: SessionState, path: string | undefined, parse: U
       seen.add(u.id);
       s.read.recentIds.push(u.id);
     }
+    if (u.limits) s.snapshot = { ...(s.snapshot ?? {}), ...u.limits, at: Date.now() };
     if (u.total) s.tokens = { ...u.tokens };
     else for (const k of Object.keys(u.tokens) as (keyof Tokens)[]) s.tokens[k] += u.tokens[k];
     added++;
@@ -108,4 +110,32 @@ export const geminiUsage: UsageParser = (line) => {
   const cached = num(t.cached);
   return { id: e.id, tokens: { input: Math.max(0, num(t.input) + num(t.tool) - cached),
     output: num(t.output) + num(t.thoughts), cacheWrite: 0, cacheRead: cached } };
+};
+
+/** Codex rollout file: `event_msg` lines of type token_count carry the session's running total, and
+ * the plan's 5-hour and weekly limits. Input includes the cached part. */
+export const codexUsage: UsageParser = (line) => {
+  if (!line.includes('"token_count"')) return undefined;
+  let e: { type?: string; payload?: { type?: string; info?: { total_token_usage?: Record<string, unknown> } | null;
+    rate_limits?: Record<string, { used_percent?: unknown; window_minutes?: unknown; resets_at?: unknown } | null> | null } };
+  try {
+    e = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  const p = e.payload;
+  if (e.type !== "event_msg" || p?.type !== "token_count") return undefined;
+  const limits: PlanLimits = {};
+  for (const w of Object.values(p.rate_limits ?? {})) {
+    if (!w || typeof w.used_percent !== "number") continue;
+    const resets = typeof w.resets_at === "number" ? w.resets_at : undefined;
+    if (w.window_minutes === 300) Object.assign(limits, { fiveHourPercent: w.used_percent, fiveHourResetsAt: resets });
+    else if (w.window_minutes === 10_080) Object.assign(limits, { weeklyPercent: w.used_percent, weeklyResetsAt: resets });
+  }
+  const t = p.info?.total_token_usage;
+  if (!t) return Object.keys(limits).length ? { tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }, limits, total: false } : undefined;
+  const cached = num(t.cached_input_tokens);
+  return { total: true, limits: Object.keys(limits).length ? limits : undefined, tokens: {
+    input: Math.max(0, num(t.input_tokens) - cached), output: num(t.output_tokens),
+    cacheWrite: num(t.cache_write_input_tokens), cacheRead: cached } };
 };
