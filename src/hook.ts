@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { home } from "./config.js";
 import { runHook, runStatusLine, type HookInput, type StatusInput } from "./agents/claude.js";
+import { runGeminiHook, type GeminiInput } from "./agents/gemini.js";
 import { readInstall } from "./install.js";
 
 const LOG_MAX = 200_000;
@@ -27,11 +28,12 @@ function stdin(): string {
   }
 }
 
-export function hookMain(): void {
+export function hookMain(agent = "claude"): void {
   try {
     const raw = stdin();
     if (!raw.trim()) return;
-    const out = runHook(JSON.parse(raw) as HookInput);
+    const input = JSON.parse(raw);
+    const out = agent === "gemini" ? runGeminiHook(input as GeminiInput) : runHook(input as HookInput);
     if (out) process.stdout.write(JSON.stringify(out));
   } catch (err) {
     logError("hook", err);

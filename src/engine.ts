@@ -195,8 +195,8 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
   }
 }
 
-/** For agents with no "after a batch of tool calls" hook: an after-tool event followed by a batch end. */
-export function handleAfterTool(session: Session, ev: Event & { kind: "afterTool" }, now = Date.now()): Answer | undefined {
+/** For agents with no "after a batch of tool calls" hook: an event, then the end-of-batch checks. */
+export function handleThenBatch(session: Session, ev: Event, now = Date.now()): Answer | undefined {
   const cfg = loadConfig(session.cwd);
   return merge(handle(session, ev, now, cfg), handle({ ...session, usage: undefined }, { kind: "batchEnd" }, now, cfg));
 }
