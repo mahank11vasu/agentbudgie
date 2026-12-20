@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseAmount } from "./amount.js";
 import { loadConfig } from "./config.js";
 import { hookMain, statusLineMain } from "./hook.js";
-import { applyInit, applyUninstall, planInit, planUninstall, type Plan } from "./install.js";
+import { AGENTS, applyInit, applyUninstall, planInit, planUninstall, type AgentName, type Plan } from "./install.js";
 import { exampleExtend, fmt, measures, over } from "./rules/budget.js";
 import { latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
 import { readNewUsage } from "./usage.js";
@@ -17,9 +17,9 @@ import { buildReport, formatReport, sessionFile, withSubagents } from "./report.
 
 const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
 
-  budgie init [--project [DIR]] [--yes] [--dry-run] [--no-statusline]
-        add agentbudgie's hooks to Claude Code (your user settings, or one project's)
-  budgie uninstall [--project [DIR]] [--yes]
+  budgie init [--agent claude|gemini] [--project [DIR]] [--yes] [--dry-run] [--no-statusline]
+        add agentbudgie's hooks to the agent (your user settings, or one project's); Claude Code by default
+  budgie uninstall [--agent claude|gemini] [--project [DIR]] [--yes]
         remove exactly what init added
   budgie status [--session ID]
         this session's use against its limits
@@ -86,7 +86,9 @@ function showPlan(p: Plan, verb: string): void {
 }
 
 async function init(args: string[]): Promise<void> {
-  const plan = planInit(projectOption(args), !flag(args, "no-statusline"));
+  const agent = agentOption(args);
+  if (!agent) return;
+  const plan = planInit(projectOption(args), !flag(args, "no-statusline"), agent);
   showPlan(plan, "Will update");
   if (flag(args, "dry-run")) return;
   if (!flag(args, "yes") && !(await confirm("\nApply this change? A backup of the file is kept."))) {
@@ -94,11 +96,13 @@ async function init(args: string[]): Promise<void> {
     return;
   }
   applyInit(plan, version());
-  console.log("\nDone. New Claude Code sessions are guarded. Limits: `budgie status`; change them in ~/.agentbudgie/config.json.");
+  console.log(`\nDone. New ${agent === "gemini" ? "Gemini CLI" : "Claude Code"} sessions are guarded. Limits: \`budgie status\`; change them in ~/.agentbudgie/config.json.`);
 }
 
 async function uninstall(args: string[]): Promise<void> {
-  const plan = planUninstall(projectOption(args));
+  const agent = agentOption(args);
+  if (!agent) return;
+  const plan = planUninstall(projectOption(args), agent);
   showPlan(plan, "Will update");
   if (!flag(args, "yes") && !(await confirm("\nRemove agentbudgie from this file? A backup is kept."))) {
     console.log("Nothing changed.");
@@ -106,6 +110,14 @@ async function uninstall(args: string[]): Promise<void> {
   }
   applyUninstall(plan);
   console.log("Removed. Session records stay in ~/.agentbudgie/sessions (delete that folder if you like).");
+}
+
+function agentOption(args: string[]): AgentName | undefined {
+  const a = option(args, "agent") ?? "claude";
+  if ((AGENTS as string[]).includes(a)) return a as AgentName;
+  console.error(`Unknown agent "${a}". One of: ${AGENTS.join(", ")}`);
+  process.exitCode = 1;
+  return undefined;
 }
 
 function sessionArg(args: string[]): string | undefined {
@@ -271,7 +283,7 @@ async function replay(args: string[]): Promise<void> {
 async function main(argv: string[]): Promise<void> {
   const [cmd, ...args] = argv;
   switch (cmd) {
-    case "hook": return hookMain();
+    case "hook": return hookMain(option(args, "agent") ?? "claude");
     case "statusline": return statusLineMain();
     case "init": return init(args);
     case "uninstall": return uninstall(args);
