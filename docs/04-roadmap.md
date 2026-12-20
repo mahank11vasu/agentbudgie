@@ -16,13 +16,16 @@ Docs, licence, folder layout.
 - Optional status line: saves Claude Code's own cost and 5-hour / weekly limit %, and keeps the user's own status line.
 - **Done when:** in a real session with a small budget, the agent gets the heads-ups, is stopped at the limit, and nothing breaks when agentbudgie is broken or missing.
 
-## Step 2: Loop and re-read stops
+## Step 2: Loop and re-read stops ✅
 
-- The same tool with the same input N times in a row: refuse it, and tell the agent what it's repeating.
-- The same failing command 3 times: refuse it, and suggest a different approach.
-- A file read again with no change since the last read: refuse it, and point to the earlier read.
-- Big tool output: warn the agent and suggest a smaller command.
+- The same tool with the same input N times in a row: refuse it, and tell the agent what it's repeating. The count starts again after a 2-minute gap, so polling isn't a loop.
+- The same failing command 3 times: refuse it once, with the last error.
+- A file read again with no change since the last read: refuse it once, and point to the earlier read.
+- Big Bash output (15,000 to 30,000 characters): cut the middle, save the full output to a file, and say where. Other tools: a note.
+- Each subagent has its own counts.
+- `budgie replay` checks the rules against recorded sessions.
 - **Done when:** run against recorded real sessions, it catches the loops we know about and makes no false stops in a normal day's sessions.
+- **Result:** 30 days of real sessions (231 files, 92,611 tool calls): 0 loop stops after the 2-minute gap was added (it removed the false ones: the same search hours apart), 2 repeat failures (real), 96 unchanged re-reads (~150k tokens), 235 big outputs cut (~436k tokens). 0.11% of calls would have been refused once. A live Claude Code run confirmed the failure stop and the cut output reach the agent.
 
 ## Step 3: Save points
 

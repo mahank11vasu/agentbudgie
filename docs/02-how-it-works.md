@@ -49,11 +49,13 @@ We use two sources, in this order:
 
 **Budget.** Limits on weighted tokens, user prompts, tool calls, active minutes (a gap over 5 minutes is a break, not work), the agent's own cost estimate, and the plan's 5-hour or weekly limit % (Claude Code status line only). Notes to the agent at 50% and 80%. At 100%: tool calls are refused with the reason, the agent is told once so it can write a short summary, and the user's next prompt is held back with how to continue (`budgie extend 200k`, `20 steps`, `30m`…). Plan limit stops can't be extended, only raised in the config or waited out.
 
-**Loop stop.** The same tool with the same input (compared by hash) N times in a row (default 4), or the same Bash command failing 3 times. The next call is refused with what's repeating and a suggestion. A different call resets the count.
+**Loop stop.** The same tool with the same input (compared by hash) N times in a row (default 4), or the same Bash command failing 3 times. The next call is refused with what's repeating and a suggestion. A different call resets the count, and so does a gap of over 2 minutes (the same call minutes apart is polling or a scheduled check, not a loop).
 
 **Re-read stop.** A `Read` of a file whose size and modified time haven't changed since the last full read gets refused once, with "you read this at step 12; it hasn't changed". If the agent asks again right away, it's allowed. Reading a different range of the file is always allowed.
 
-**Big output.** A Bash output over the limit (default 30,000 characters) is cut to the first and last parts, with a line saying how much was cut and where the full output was saved. The agent can read that file in parts if it really needs it. Other tools' big outputs get a note only.
+**Big output.** A Bash output over the limit (default 15,000 characters) is cut to the first and last parts, with a line saying how much was cut and where the full output was saved. The agent can read that file in parts if it really needs it. Other tools' big outputs get a note only. Claude Code already saves Bash output over about 30,000 characters to a file and shows a short preview, so agentbudgie leaves those alone: the waste it can still cut is between 15,000 and 30,000.
+
+**Replay.** `budgie replay [--days N]` plays recorded Claude Code sessions through the loop, failure, re-read and big-output rules and shows what would have been caught, with examples. It's how the defaults were checked, and it changes nothing.
 
 **Save point (Step 3).** When a budget stops the session: `.agentbudgie/savepoint-<time>.md` in the project, with the user's last prompt, the files changed, the commands run, and the agent's own last message.
 
