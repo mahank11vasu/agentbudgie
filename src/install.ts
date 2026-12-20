@@ -17,6 +17,7 @@ const EVENTS: { event: string; matcher?: string }[] = [
   { event: "PostToolBatch" },
   { event: "PostCompact" },
   { event: "SubagentStop" },
+  { event: "Stop" },
 ];
 const TIMEOUT_S = 10;
 

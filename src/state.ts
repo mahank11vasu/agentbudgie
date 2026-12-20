@@ -5,6 +5,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, 
 import { join } from "node:path";
 import { home } from "./config.js";
 import type { GuardState } from "./rules/guard.js";
+import type { SessionLog } from "./savepoint.js";
 
 export interface Tokens { input: number; output: number; cacheWrite: number; cacheRead: number }
 
@@ -24,6 +25,7 @@ export interface SessionState {
   id: string;
   agent: string;
   cwd?: string;
+  projectDir?: string;                             // the folder the session started in (save points go here)
   transcriptPath?: string;
   startedAt: number;
   lastEventAt: number;
@@ -39,6 +41,8 @@ export interface SessionState {
   subagents?: string[];                            // finished subagents already counted
   denied?: number;                                 // tool calls refused since the last extend
   guards?: Record<string, GuardState>;             // loop and re-read memory, per agent ("main" or a subagent id)
+  log?: SessionLog;                                // what a save point needs: prompts, files changed, commands
+  savepoint?: { at: number; path: string };        // the last save point written
 }
 
 const IDLE_GAP_MS = 5 * 60_000;  // a gap longer than this is a break, not work

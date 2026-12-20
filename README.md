@@ -4,7 +4,7 @@ A budgie on your coding agent's shoulder. It squawks before the agent burns your
 
 agentbudgie stops waste **while it happens** in Claude Code (then Codex and Gemini CLI): stuck loops, re-reading files that haven't changed, huge command outputs, and long tasks that run past their budget. It works through the agent's own hooks: no proxy, no API key, no account, nothing leaves your machine.
 
-**Status:** Step 1 built (budgets, heads-ups, clean stop, `status`, `extend`, for Claude Code). Not published yet. See [docs/04-roadmap.md](docs/04-roadmap.md).
+**Status:** Steps 1 to 3 built for Claude Code: budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut, and save points so a stopped task carries on in a new session. Not published yet. See [docs/04-roadmap.md](docs/04-roadmap.md).
 
 ## Try it (from this repo)
 
@@ -13,12 +13,16 @@ npm install && npm run build
 node build/src/cli.js init --project /path/to/a/test/project   # shows the change, asks first
 node build/src/cli.js status
 node build/src/cli.js extend 200k
+node build/src/cli.js savepoint        # write a save point for the latest session
+node build/src/cli.js replay --days 7  # what the rules would have caught in your recent sessions
 node build/src/cli.js uninstall --project /path/to/a/test/project
 ```
 
 What the agent says when it hits a budget (a real Claude Code run, budget of 2 tool calls):
 
 > I read f1.txt and f2.txt, but I haven't read f3.txt, f4.txt or f5.txt. The session's tool-call budget (2 of 2) is used up, so further tool calls are paused until you raise it.
+
+A save point is written in the project (`.agentbudgie/`, git-ignored), and the next new session is offered it: "carry on" is enough.
 
 ## Docs
 
