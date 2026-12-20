@@ -11,6 +11,8 @@ import { fileUsage, readNewUsage } from "../usage.js";
 
 export const AGENT = "claude";
 const HARD_STOP_AFTER_DENIALS = 3;
+// Claude Code saves Bash output over about 30,000 characters to a file and shows a short preview itself
+export const CLAUDE_OUTPUT_LIMIT = 30_000;
 
 export interface HookInput {
   session_id?: string;
@@ -121,7 +123,7 @@ export function runHook(input: HookInput, now = Date.now()): HookOutput {
         afterCall(g, input.tool_name, input.tool_input, input.tool_response, fileStat, s.steps);
         const resp = input.tool_response;
         if (input.tool_name === "Bash" && resp && typeof resp === "object") {
-          const t = trimBash(resp as BashOutput, cfg, saver(input));
+          const t = trimBash(resp as BashOutput, cfg, saver(input), CLAUDE_OUTPUT_LIMIT);
           if (t) {
             g.caught.trims++;
             g.caught.trimmedChars += t.cutChars;

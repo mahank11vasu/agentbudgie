@@ -41,7 +41,8 @@ export const DEFAULTS: Config = {
   loops: { sameCall: 4, sameFailure: 3 },
   reReads: true,
   // Bash output over bashChars is cut to its start (headShare of the room) and end; other tools get a note
-  bigOutput: { bashChars: 30_000, headShare: 0.4, noteChars: 60_000 },
+  // (Claude Code itself cuts Bash output at about 30k; most of the waste is between 15k and 30k)
+  bigOutput: { bashChars: 15_000, headShare: 0.4, noteChars: 60_000 },
   // cache reads cost about a tenth of fresh input, so they count a tenth
   weights: { input: 1, output: 1, cacheWrite: 1, cacheRead: 0.1 },
 };

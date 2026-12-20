@@ -94,7 +94,7 @@ test("status line saves the plan limit % and shows a short line", () => {
   assert.equal(deny, undefined);  // 42% is under the 90% stop
 });
 
-test("Step 2 through the hooks: a loop is refused, a huge Bash output is trimmed and saved", () => {
+test("Step 2 through the hooks: a loop is refused, a big Bash output is trimmed and saved", () => {
   const { dir, transcript } = setup({ budget: { ...NO_LIMITS } });
   const base = { session_id: "s7", transcript_path: transcript, cwd: dir, scratchpad_dir: join(dir, "scratch") };
   const call = { tool_name: "Bash", tool_input: { command: "cat build.log" } };
@@ -108,9 +108,9 @@ test("Step 2 through the hooks: a loop is refused, a huge Bash output is trimmed
   assert.match(deny.hookSpecificOutput.permissionDecisionReason, /identical call/);
 
   const trimmed = runHook({ ...base, tool_name: "Bash", tool_input: { command: "cat huge.log" }, tool_use_id: "big1",
-    hook_event_name: "PostToolUse", tool_response: { stdout: "y\n".repeat(60_000), stderr: "", interrupted: false, isImage: false } }) as any;
+    hook_event_name: "PostToolUse", tool_response: { stdout: "y\n".repeat(11_000), stderr: "", interrupted: false, isImage: false } }) as any;
   const out = trimmed.hookSpecificOutput.updatedToolOutput;
-  assert.ok(out.stdout.length < 31_000);
+  assert.ok(out.stdout.length < 16_000);
   assert.match(out.stdout, /agentbudgie-output-big1\.txt/);
   assert.ok(existsSync(join(dir, "scratch", "agentbudgie-output-big1.txt")));
   assert.equal(loadState("s7")?.guards?.main.caught.trims, 1);

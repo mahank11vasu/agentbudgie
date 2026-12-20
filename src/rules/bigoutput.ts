@@ -23,15 +23,18 @@ export function cutMiddle(text: string, head: number, tail: number, note: (cut: 
 
 /**
  * The trimmed output to show the agent, or undefined to leave it as it is.
- * `save` writes the full output somewhere and returns where.
+ * `save` writes the full output somewhere and returns where. `agentLimit`: the size above which the
+ * agent handles big output itself (Claude Code: about 30,000 characters).
  */
-export function trimBash(out: BashOutput, cfg: Config, save: (full: string) => string | undefined):
-  { output: BashOutput; cutChars: number } | undefined {
+export function trimBash(out: BashOutput, cfg: Config, save: (full: string) => string | undefined,
+                         agentLimit = Infinity): { output: BashOutput; cutChars: number } | undefined {
   const b = cfg.bigOutput;
   if (b.bashChars === null || out.isImage === true) return undefined;
   const stdout = typeof out.stdout === "string" ? out.stdout : "";
   const stderr = typeof out.stderr === "string" ? out.stderr : "";
-  if (stdout.length + stderr.length <= b.bashChars) return undefined;
+  const total = stdout.length + stderr.length;
+  // above the agent's own limit, the agent already saves the output to a file and shows a preview
+  if (total <= b.bashChars || total > agentLimit) return undefined;
 
   const where = save(stderr ? `${stdout}\n\n--- stderr ---\n${stderr}` : stdout);
   const tell = (cut: number, cutLines: number) =>
