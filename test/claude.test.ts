@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runHook, runStatusLine } from "../src/agents/claude.js";
@@ -92,4 +92,26 @@ test("status line saves the plan limit % and shows a short line", () => {
   assert.equal(loadState("s6")?.snapshot?.fiveHourPercent, 42.4);
   const deny = runHook({ session_id: "s6", transcript_path: transcript, cwd: dir, hook_event_name: "PreToolUse" });
   assert.equal(deny, undefined);  // 42% is under the 90% stop
+});
+
+test("Step 2 through the hooks: a loop is refused, a huge Bash output is trimmed and saved", () => {
+  const { dir, transcript } = setup({ budget: { ...NO_LIMITS } });
+  const base = { session_id: "s7", transcript_path: transcript, cwd: dir, scratchpad_dir: join(dir, "scratch") };
+  const call = { tool_name: "Bash", tool_input: { command: "cat build.log" } };
+  for (let i = 0; i < 3; i++) {
+    assert.equal(runHook({ ...base, ...call, hook_event_name: "PreToolUse" }), undefined);
+    runHook({ ...base, ...call, hook_event_name: "PostToolUse", tool_use_id: `t${i}`,
+      tool_response: { stdout: "same", stderr: "", interrupted: false, isImage: false } });
+  }
+  const deny = runHook({ ...base, ...call, hook_event_name: "PreToolUse" }) as any;
+  assert.equal(deny.hookSpecificOutput.permissionDecision, "deny");
+  assert.match(deny.hookSpecificOutput.permissionDecisionReason, /identical call/);
+
+  const trimmed = runHook({ ...base, tool_name: "Bash", tool_input: { command: "cat huge.log" }, tool_use_id: "big1",
+    hook_event_name: "PostToolUse", tool_response: { stdout: "y\n".repeat(60_000), stderr: "", interrupted: false, isImage: false } }) as any;
+  const out = trimmed.hookSpecificOutput.updatedToolOutput;
+  assert.ok(out.stdout.length < 31_000);
+  assert.match(out.stdout, /agentbudgie-output-big1\.txt/);
+  assert.ok(existsSync(join(dir, "scratch", "agentbudgie-output-big1.txt")));
+  assert.equal(loadState("s7")?.guards?.main.caught.trims, 1);
 });

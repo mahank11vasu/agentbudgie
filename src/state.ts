@@ -4,6 +4,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { home } from "./config.js";
+import type { GuardState } from "./rules/guard.js";
 
 export interface Tokens { input: number; output: number; cacheWrite: number; cacheRead: number }
 
@@ -37,6 +38,7 @@ export interface SessionState {
   snapshot?: Snapshot;
   subagents?: string[];                            // finished subagents already counted
   denied?: number;                                 // tool calls refused since the last extend
+  guards?: Record<string, GuardState>;             // loop and re-read memory, per agent ("main" or a subagent id)
 }
 
 const IDLE_GAP_MS = 5 * 60_000;  // a gap longer than this is a break, not work
