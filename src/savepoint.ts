@@ -7,6 +7,7 @@ import { join, relative, isAbsolute } from "node:path";
 import { home, type Config } from "./config.js";
 import { fmt, measures, over } from "./rules/budget.js";
 import type { SessionState } from "./state.js";
+import { weighted } from "./usage.js";
 
 export const FOLDER = ".agentbudgie";
 const PROMPT_CHARS = 1_500;
@@ -105,8 +106,10 @@ export function render(s: SessionState, cfg: Config, root: string, now: number, 
   const l = s.log ?? { prompts: [], files: {}, commands: [] };
   const ms = measures(s, cfg, now / 1000);
   const stop = why ?? (over(ms).map((m) => m.text).join("; ") || "written by hand");
-  const used = [`${fmt(ms.find((m) => m.key === "tokens")?.used ?? 0)} tokens`, `${s.turns} prompts`, `${s.steps} tool calls`,
-    `${Math.round(s.activeMs / 60_000)} active minutes`].join(" · ");
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const minutes = Math.round(s.activeMs / 60_000);
+  const used = [`${fmt(weighted(s.tokens, cfg.weights))} tokens`, plural(s.turns, "prompt"), plural(s.steps, "tool call"),
+    minutes ? plural(minutes, "active minute") : "under a minute"].join(" · ");
   const out: string[] = [
     "# agentbudgie save point",
     "",

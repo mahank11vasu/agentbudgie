@@ -21,13 +21,13 @@ src/
 
 | Hook | When | What agentbudgie does |
 |---|---|---|
-| `SessionStart` | A session starts or resumes | Creates the session state. Offers the latest save point (Step 3). |
-| `UserPromptSubmit` | The user sends a prompt | Counts a user turn. Adds a short budget note if over 50%. |
+| `SessionStart` | A session starts or resumes | Creates the session state. A new session (not a resume) is offered the latest save point from another session in the project, once, if it's under 7 days old. |
+| `UserPromptSubmit` | The user sends a prompt | Counts a user turn and keeps the prompt for the save point. Adds a short budget note if over 50%. |
 | `PreToolUse` | Before each tool call | Budget, loop and re-read checks. Refuses the call if a limit is hit, with a one-line reason the agent sees. |
 | `PostToolUse` | After each tool call | Records the call and its result size. Trims an oversized Bash output (head and tail, the full output saved to a file). |
 | `PostToolBatch` | After a batch of tool calls | Updates token counts. Gives the heads-ups. At 100%, tells the agent once that tools are now refused, so it can write its summary. If it keeps trying tools (3 refusals), stops the loop outright. |
 | `SubagentStop` | A subagent finishes | Adds the subagent's tokens, read from its own session file, once. |
-| `Stop` | The agent finishes its turn | Step 3: writes the save point if the budget stopped it. |
+| `Stop` | The agent finishes its turn | Keeps the agent's last reply. If the budget stopped the session, writes the save point (once per stop), so it includes the agent's own summary. |
 | status line | Every screen refresh | Optional. Saves Claude Code's own numbers (context, cost, 5-hour and weekly limit %) for the hooks to read. |
 
 What the agent sees when stopped: the refusal reason, for example:
@@ -57,7 +57,7 @@ We use two sources, in this order:
 
 **Replay.** `budgie replay [--days N]` plays recorded Claude Code sessions through the loop, failure, re-read and big-output rules and shows what would have been caught, with examples. It's how the defaults were checked, and it changes nothing.
 
-**Save point (Step 3).** When a budget stops the session: `.agentbudgie/savepoint-<time>.md` in the project, with the user's last prompt, the files changed, the commands run, and the agent's own last message.
+**Save point.** When a budget stops the session, after the agent's last reply: `.agentbudgie/savepoint-<time>.md` in the folder the session started in. It has the first prompt and the latest few, the agent's last reply (usually its own summary of what's done and left), the files changed through the edit tools, the last 15 Bash commands with ok or FAILED, and `git status`. The folder gets a `.gitignore` of `*`, because a save point can hold prompts and paths. The next new session in that project is told where it is and to read it if the request carries on that work, so "carry on" is enough. `budgie savepoint` writes one by hand. Turn it all off with `"savePoints": false`.
 
 ## Settings and config
 
@@ -65,7 +65,7 @@ We use two sources, in this order:
 
 Config, read in this order (later ones win): built-in defaults, `~/.agentbudgie/config.json`, `<project>/.agentbudgie.json`.
 
-Defaults (Step 1), chosen to stop runaway sessions without getting in the way of normal ones:
+Defaults, chosen to stop runaway sessions without getting in the way of normal ones:
 
 ```json
 {
@@ -80,11 +80,14 @@ Defaults (Step 1), chosen to stop runaway sessions without getting in the way of
     "weeklyPercent": null,
     "warnAt": [50, 80]
   },
+  "loops": { "sameCall": 4, "sameFailure": 3 },
+  "reReads": true,
+  "savePoints": true,
+  "bigOutput": { "bashChars": 15000, "headShare": 0.4, "noteChars": 60000 },
   "weights": { "input": 1, "output": 1, "cacheWrite": 1, "cacheRead": 0.1 }
 }
 ```
 
-The loop, re-read, big output and save point settings arrive with Steps 2 and 3.
 
 `null` means no limit. Every rule can be turned off.
 

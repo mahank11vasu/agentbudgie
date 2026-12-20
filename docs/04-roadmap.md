@@ -27,11 +27,13 @@ Docs, licence, folder layout.
 - **Done when:** run against recorded real sessions, it catches the loops we know about and makes no false stops in a normal day's sessions.
 - **Result:** 30 days of real sessions (231 files, 92,611 tool calls): 0 loop stops after the 2-minute gap was added (it removed the false ones: the same search hours apart), 2 repeat failures (real), 96 unchanged re-reads (~150k tokens), 235 big outputs cut (~436k tokens). 0.11% of calls would have been refused once. A live Claude Code run confirmed the failure stop and the cut output reach the agent.
 
-## Step 3: Save points
+## Step 3: Save points ✅
 
-- When a budget stops the session, write `.agentbudgie/savepoint-<time>.md` in the project: the task, files touched, commands run, and what the agent said was left.
-- At the start of the next session, offer the latest save point to the agent.
+- When a budget stops the session, write `.agentbudgie/savepoint-<time>.md` in the project after the agent's last reply: what was asked, the agent's own summary, files changed, last commands with ok or failed, and `git status`. The folder is git-ignored.
+- At the start of the next new session in the project, offer the latest save point to the agent, once.
+- `budgie savepoint` writes one by hand.
 - **Done when:** a stopped session can be picked up in a new one without re-explaining the task.
+- **Result:** a real Claude Code session with a 3 tool call budget wrote two files and stopped before running the tests. A new session given only "carry on" read the save point, ran the tests (5 pass) and changed nothing that was already done.
 
 ## Step 4: Report
 
