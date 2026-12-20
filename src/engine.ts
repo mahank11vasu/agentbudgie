@@ -105,8 +105,9 @@ export function handle(session: Session, ev: Event, now = Date.now(), cfgIn?: Co
 function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: number): Answer | undefined {
   const ms = measures(s, cfg, now / 1000);
   const o = over(ms);
+  // keep the time of the first stop: a stop that goes on is the same stop (its save point stays current)
   const stop = () => {
-    s.stopped = { at: now, reason: o.map((m) => m.key).join(",") };
+    s.stopped = { at: s.stopped?.at ?? now, reason: o.map((m) => m.key).join(",") };
   };
 
   switch (ev.kind) {
