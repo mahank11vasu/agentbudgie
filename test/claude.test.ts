@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runHook, runStatusLine } from "../src/agents/claude.js";
@@ -45,9 +45,16 @@ test("PostToolBatch: heads-up, then a wrap-up note at the limit, a hard stop onl
   const note = runHook(batch) as any;
   assert.match(note.hookSpecificOutput.additionalContext, /used up/);  // the agent may still answer
   assert.ok(loadState("s2")?.stopped);
-  for (let i = 0; i < 3; i++) runHook({ ...base, hook_event_name: "PreToolUse" });  // it keeps trying tools
+  // three tools asked for at once: one try, not three
+  for (let i = 0; i < 3; i++) runHook({ ...base, hook_event_name: "PreToolUse" });
+  assert.equal(runHook(batch), undefined);
+  // it keeps trying tools, round after round: the loop is stopped, with a save point
+  runHook({ ...base, hook_event_name: "PreToolUse" });
+  assert.equal(runHook(batch), undefined);
+  runHook({ ...base, hook_event_name: "PreToolUse" });
   const stop = runHook(batch) as any;
   assert.equal(stop.decision, "block");
+  assert.equal(readdirSync(join(dir, ".agentbudgie")).filter((n) => n.startsWith("savepoint-")).length, 1);
 });
 
 test("a prompt over the turn limit is held back for the user", () => {

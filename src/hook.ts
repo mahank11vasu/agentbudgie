@@ -8,7 +8,7 @@ import { runHook, runStatusLine, type HookInput, type StatusInput } from "./agen
 import { runAntigravityHook, type AntigravityInput } from "./agents/antigravity.js";
 import { runCodexHook, type CodexInput } from "./agents/codex.js";
 import { runGeminiHook, type GeminiInput } from "./agents/gemini.js";
-import { readInstall } from "./install.js";
+import { claudeInstalledBySettings, readInstall } from "./install.js";
 
 const LOG_MAX = 200_000;
 
@@ -30,11 +30,12 @@ function stdin(): string {
   }
 }
 
-export function hookMain(agent = "claude"): void {
+export function hookMain(agent = "claude", plugin = false): void {
   try {
     const raw = stdin();
     if (!raw.trim()) return;
     const input = JSON.parse(raw);
+    if (plugin && claudeInstalledBySettings(input?.cwd)) return;  // budgie init's hooks do the work
     const out = agent === "gemini" ? runGeminiHook(input as GeminiInput)
       : agent === "codex" ? runCodexHook(input as CodexInput)
       : agent === "antigravity" ? runAntigravityHook(input as AntigravityInput) : runHook(input as HookInput);

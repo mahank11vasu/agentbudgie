@@ -40,6 +40,7 @@ export interface SessionState {
   snapshot?: Snapshot;
   subagents?: string[];                            // finished subagents already counted
   denied?: number;                                 // tool calls refused since the last extend
+  deniedRound?: boolean;                           // a refusal was already counted in this round of tool calls
   guards?: Record<string, GuardState>;             // loop and re-read memory, per agent ("main" or a subagent id)
   log?: SessionLog;                                // what a save point needs: prompts, files changed, commands
   savepoint?: { at: number; path: string };        // the last save point written

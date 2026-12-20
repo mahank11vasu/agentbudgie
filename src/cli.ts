@@ -287,7 +287,7 @@ async function replay(args: string[]): Promise<void> {
 async function main(argv: string[]): Promise<void> {
   const [cmd, ...args] = argv;
   switch (cmd) {
-    case "hook": return hookMain(option(args, "agent") ?? "claude");
+    case "hook": return hookMain(option(args, "agent") ?? "claude", flag(args, "plugin"));
     case "statusline": return statusLineMain();
     case "init": return init(args);
     case "uninstall": return uninstall(args);

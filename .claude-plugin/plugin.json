@@ -1,0 +1,8 @@
+{
+  "name": "agentbudgie",
+  "version": "0.1.0",
+  "description": "Stops loops, re-reads, huge outputs and runaway sessions while they happen, and writes a save point so a stopped task carries on.",
+  "author": { "name": "Mahank Vasu" },
+  "license": "MIT",
+  "keywords": ["budget", "tokens", "hooks", "loops"]
+}

@@ -95,6 +95,21 @@ const SPECS: Record<AgentName, AgentSpec> = {
   },
 };
 
+/** The Claude Code plugin's hooks (hooks/hooks.json): the same events, run from the plugin's own folder. */
+export function pluginHooks(): { hooks: Record<string, unknown[]> } {
+  const command = `node "\${CLAUDE_PLUGIN_ROOT}/build/src/cli.js" hook --plugin --${MARK}`;
+  return { hooks: Object.fromEntries(CLAUDE_EVENTS.map(({ event, matcher }) =>
+    [event, [{ ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command, timeout: TIMEOUT_S }] }]])) };
+}
+
+/** With `budgie init` done for Claude Code as well (for the user, or for this session's project),
+ * its hooks run and the plugin's step aside, so nothing is counted twice. */
+export function claudeInstalledBySettings(cwd: string | undefined): boolean {
+  const files = readInstall()?.settingsFiles ?? [];
+  const mine = [settingsPath(undefined, "claude"), ...(cwd ? [settingsPath(cwd, "claude")] : [])].map((f) => resolve(f));
+  return files.some((f) => mine.includes(resolve(f)));
+}
+
 export function agentSpec(agent: AgentName): AgentSpec {
   return SPECS[agent];
 }

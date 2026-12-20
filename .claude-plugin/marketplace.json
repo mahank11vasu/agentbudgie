@@ -1,0 +1,17 @@
+{
+  "name": "agentbudgie",
+  "owner": {
+    "name": "Mahank Vasu"
+  },
+  "description": "agentbudgie: a budget guard for coding agents, as a Claude Code plugin.",
+  "plugins": [
+    {
+      "name": "agentbudgie",
+      "source": {
+        "source": "npm",
+        "package": "agentbudgie"
+      },
+      "description": "Stops loops, re-reads, huge outputs and runaway sessions while they happen, and writes a save point so a stopped task carries on."
+    }
+  ]
+}
