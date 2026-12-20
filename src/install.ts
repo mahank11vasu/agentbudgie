@@ -1,6 +1,6 @@
-// `budgie init` and `budgie uninstall` for Claude Code.
+// `budgie init` and `budgie uninstall` for Claude Code, Codex, Gemini CLI and Antigravity CLI.
 // init copies agentbudgie into ~/.agentbudgie/app (so hooks keep working after an `npx` run is gone),
-// then adds its hooks to a Claude Code settings file. uninstall removes exactly what init added.
+// then adds its hooks to the agent's settings file. uninstall removes exactly what init added.
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -8,7 +8,19 @@ import { fileURLToPath } from "node:url";
 import { home } from "./config.js";
 
 export const MARK = "agentbudgie";
-const EVENTS: { event: string; matcher?: string }[] = [
+export type AgentName = "claude" | "gemini" | "codex" | "antigravity";
+export const AGENTS: AgentName[] = ["claude", "codex", "gemini", "antigravity"];
+
+interface AgentSpec {
+  events: { event: string; matcher?: string }[];
+  /** Antigravity: hooks sit under a name of their own ({"agentbudgie": {"PreToolUse": [...]}}), not under "hooks" */
+  named?: boolean;
+  settingsPath: (project: string | undefined) => string;
+  hook: (command: string) => Record<string, unknown>;
+  statusLine: boolean;
+}
+
+const CLAUDE_EVENTS: { event: string; matcher?: string }[] = [
   { event: "SessionStart" },
   { event: "UserPromptSubmit" },
   { event: "PreToolUse", matcher: "*" },
@@ -21,6 +33,72 @@ const EVENTS: { event: string; matcher?: string }[] = [
 ];
 const TIMEOUT_S = 10;
 
+const SPECS: Record<AgentName, AgentSpec> = {
+  claude: {
+    events: CLAUDE_EVENTS,
+    settingsPath: (project) => project
+      ? join(resolve(project), ".claude", "settings.local.json")
+      : join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "settings.json"),
+    hook: (command) => ({ type: "command", command, timeout: TIMEOUT_S }),
+    statusLine: true,
+  },
+  // https://geminicli.com/docs/hooks/reference/: tool matchers are regular expressions, timeouts are in ms.
+  // Project hooks only run in a folder Gemini CLI trusts.
+  gemini: {
+    events: [
+      { event: "SessionStart" },
+      { event: "BeforeAgent" },
+      { event: "BeforeTool", matcher: ".*" },
+      { event: "AfterTool", matcher: ".*" },
+      { event: "PreCompress" },
+      { event: "AfterAgent" },
+    ],
+    settingsPath: (project) => project
+      ? join(resolve(project), ".gemini", "settings.json")
+      : join(homedir(), ".gemini", "settings.json"),
+    hook: (command) => ({ name: MARK, type: "command", command, timeout: TIMEOUT_S * 1000 }),
+    statusLine: false,
+  },
+  // Codex: same file shape as Claude Code, timeouts in seconds. https://learn.chatgpt.com/docs/hooks
+  // Codex runs a hook only once it's trusted: after init, open /hooks in Codex and trust agentbudgie's.
+  codex: {
+    events: [
+      { event: "SessionStart" },
+      { event: "UserPromptSubmit" },
+      { event: "PreToolUse", matcher: "*" },
+      { event: "PostToolUse", matcher: "*" },
+      { event: "PostCompact" },
+      { event: "Stop" },
+    ],
+    settingsPath: (project) => project
+      ? join(resolve(project), ".codex", "hooks.json")
+      : join(process.env.CODEX_HOME || join(homedir(), ".codex"), "hooks.json"),
+    hook: (command) => ({ type: "command", command, timeout: TIMEOUT_S }),
+    statusLine: false,
+  },
+  // Antigravity CLI: hooks.json holds named hooks; events without a matcher list their handlers directly.
+  // Timeouts in seconds. https://antigravity.google/docs/hooks
+  antigravity: {
+    events: [
+      { event: "SessionStart" },
+      { event: "PreInvocation" },
+      { event: "PreToolUse", matcher: "*" },
+      { event: "PostToolUse", matcher: "*" },
+      { event: "Stop" },
+    ],
+    settingsPath: (project) => project
+      ? join(resolve(project), ".agents", "hooks.json")
+      : join(homedir(), ".gemini", "config", "hooks.json"),
+    hook: (command) => ({ type: "command", command, timeout: TIMEOUT_S }),
+    statusLine: false,
+    named: true,
+  },
+};
+
+export function agentSpec(agent: AgentName): AgentSpec {
+  return SPECS[agent];
+}
+
 interface Install {
   version: string;
   settingsFiles: string[];
@@ -28,7 +106,7 @@ interface Install {
 }
 
 type Settings = Record<string, unknown> & {
-  hooks?: Record<string, { matcher?: string; hooks: { type: string; command: string; timeout?: number }[] }[]>;
+  hooks?: Record<string, { matcher?: string; hooks: { type?: string; command?: string; timeout?: number }[] }[]>;
   statusLine?: { type?: string; command?: string; padding?: number };
 };
 
@@ -51,10 +129,8 @@ function writeJson(path: string, data: unknown): void {
   renameSync(tmp, path);
 }
 
-export function settingsPath(project: string | undefined): string {
-  if (project) return join(resolve(project), ".claude", "settings.local.json");
-  const dir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
-  return join(dir, "settings.json");
+export function settingsPath(project: string | undefined, agent: AgentName = "claude"): string {
+  return SPECS[agent].settingsPath(project);
 }
 
 function readSettings(path: string): Settings {
@@ -83,9 +159,10 @@ function quote(p: string): string {
   return `"${p.replace(/(["\\$`])/g, "\\$1")}"`;
 }
 
-export function commandFor(sub: "hook" | "statusline"): string {
+export function commandFor(sub: "hook" | "statusline", agent: AgentName = "claude"): string {
   // the trailing flag marks the command as ours, wherever the files live
-  return `${quote(process.execPath)} ${quote(join(appDir(), "build", "src", "cli.js"))} ${sub} --${MARK}`;
+  const which = agent === "claude" ? "" : ` --agent ${agent}`;
+  return `${quote(process.execPath)} ${quote(join(appDir(), "build", "src", "cli.js"))} ${sub}${which} --${MARK}`;
 }
 
 function isOurs(command: string | undefined): boolean {
@@ -93,15 +170,22 @@ function isOurs(command: string | undefined): boolean {
 }
 
 /** Settings with our hooks added (any old ones of ours replaced) and, if asked, our status line. */
-export function withOurs(s: Settings, statusLine: boolean): { next: Settings; previousStatusLine?: Settings["statusLine"] } {
+export function withOurs(s: Settings, statusLine: boolean, agent: AgentName = "claude"):
+    { next: Settings; previousStatusLine?: Settings["statusLine"] } {
+  const spec = SPECS[agent];
   const next: Settings = JSON.parse(JSON.stringify(withoutOurs(s, undefined)));
+  if (spec.named) {
+    const h = spec.hook(commandFor("hook", agent));
+    next[MARK] = Object.fromEntries(spec.events.map(({ event, matcher }) => [event, matcher ? [{ matcher, hooks: [h] }] : [h]]));
+    return { next };
+  }
   next.hooks = next.hooks ?? {};
-  for (const { event, matcher } of EVENTS) {
-    const group = { ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: commandFor("hook"), timeout: TIMEOUT_S }] };
+  for (const { event, matcher } of spec.events) {
+    const group = { ...(matcher ? { matcher } : {}), hooks: [spec.hook(commandFor("hook", agent))] };
     next.hooks[event] = [...(next.hooks[event] ?? []), group];
   }
   let previousStatusLine: Settings["statusLine"];
-  if (statusLine) {
+  if (statusLine && spec.statusLine) {
     if (s.statusLine && !isOurs(s.statusLine.command)) previousStatusLine = s.statusLine;
     next.statusLine = { type: "command", command: commandFor("statusline"), ...(s.statusLine?.padding !== undefined ? { padding: s.statusLine.padding } : {}) };
   }
@@ -111,6 +195,8 @@ export function withOurs(s: Settings, statusLine: boolean): { next: Settings; pr
 /** Settings with every hook of ours removed, and the user's own status line put back. */
 export function withoutOurs(s: Settings, previous: Settings["statusLine"] | undefined): Settings {
   const next: Settings = JSON.parse(JSON.stringify(s));
+  // Antigravity's named entry: ours only if it runs our command
+  if (next[MARK] && typeof next[MARK] === "object" && JSON.stringify(next[MARK]).includes(`--${MARK}`)) delete next[MARK];
   if (next.hooks) {
     for (const [event, groups] of Object.entries(next.hooks)) {
       const kept = groups
@@ -130,10 +216,10 @@ export function withoutOurs(s: Settings, previous: Settings["statusLine"] | unde
 
 export interface Plan { path: string; before: Settings; after: Settings; previousStatusLine?: Settings["statusLine"] }
 
-export function planInit(project: string | undefined, statusLine: boolean): Plan {
-  const path = settingsPath(project);
+export function planInit(project: string | undefined, statusLine: boolean, agent: AgentName = "claude"): Plan {
+  const path = settingsPath(project, agent);
   const before = readSettings(path);
-  const { next, previousStatusLine } = withOurs(before, statusLine);
+  const { next, previousStatusLine } = withOurs(before, statusLine, agent);
   return { path, before, after: next, previousStatusLine };
 }
 
@@ -155,8 +241,8 @@ export function applyInit(plan: Plan, version: string): void {
   } satisfies Install);
 }
 
-export function planUninstall(project: string | undefined): Plan {
-  const path = settingsPath(project);
+export function planUninstall(project: string | undefined, agent: AgentName = "claude"): Plan {
+  const path = settingsPath(project, agent);
   const before = readSettings(path);
   return { path, before, after: withoutOurs(before, readInstall()?.previousStatusLine) };
 }

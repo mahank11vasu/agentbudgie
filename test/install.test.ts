@@ -16,7 +16,7 @@ test("init adds our hooks next to the user's and keeps their status line to chai
   assert.equal(next.model, "opus");
   assert.equal(next.hooks!.PreToolUse.length, 2);
   assert.equal(next.hooks!.PreToolUse[0].hooks[0].command, "my-guard.sh");
-  assert.match(next.hooks!.PreToolUse[1].hooks[0].command, /cli\.js" hook --agentbudgie$/);
+  assert.match(next.hooks!.PreToolUse[1].hooks[0].command!, /cli\.js" hook --agentbudgie$/);
   assert.ok(next.hooks!.PostToolBatch && next.hooks!.UserPromptSubmit && next.hooks!.SessionStart && next.hooks!.SubagentStop);
   assert.equal(next.hooks!.Stop[0].hooks[0].command, "notify.sh");
   assert.match(next.statusLine!.command!, /statusline --agentbudgie$/);
