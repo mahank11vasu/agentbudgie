@@ -24,7 +24,7 @@ Docs, licence, folder layout.
 - Big tool output: warn the agent and suggest a smaller command.
 - **Done when:** run against recorded real sessions, it catches the loops we know about and makes no false stops in a normal day's sessions.
 
-## Step 3: Save points and extend
+## Step 3: Save points
 
 - When a budget stops the session, write `.agentbudgie/savepoint-<time>.md` in the project: the task, files touched, commands run, and what the agent said was left.
 - At the start of the next session, offer the latest save point to the agent.
