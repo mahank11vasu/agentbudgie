@@ -18,12 +18,14 @@
   "scripts": {
     "build": "tsc",
     "test": "tsc && node --test build/test/",
-    "clean": "rm -rf build"
+    "clean": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\"",
+    "prepack": "npm run clean && tsc"
   },
   "keywords": [
     "claude-code",
     "codex",
     "gemini-cli",
+    "antigravity",
     "hooks",
     "tokens",
     "budget",
