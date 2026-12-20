@@ -140,8 +140,21 @@ export const codexUsage: UsageParser = (line) => {
     cacheWrite: num(t.cache_write_input_tokens), cacheRead: cached } };
 };
 
-/** Antigravity CLI transcript: filled in once the line format is known (it isn't documented). */
-export const antigravityUsage: UsageParser = () => undefined;
+/** Antigravity CLI transcript (transcript_full.jsonl, not documented; seen in agy 1.6.1): one line per
+ * step, and a model call's line carries its own input_tokens (without the cached part),
+ * cache_read_tokens and output_tokens. */
+export const antigravityUsage: UsageParser = (line) => {
+  if (!line.includes('"input_tokens"')) return undefined;
+  let e: Record<string, unknown>;
+  try {
+    e = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  if (typeof e.input_tokens !== "number") return undefined;
+  return { id: typeof e.step_index === "number" ? `step-${e.step_index}` : undefined, tokens: {
+    input: num(e.input_tokens), output: num(e.output_tokens), cacheWrite: 0, cacheRead: num(e.cache_read_tokens) } };
+};
 
 /** The parser for a session's agent (as recorded in its state). */
 export function usageFor(agent: string | undefined): UsageParser {

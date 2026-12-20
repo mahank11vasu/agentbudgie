@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseAmount } from "./amount.js";
 import { loadConfig } from "./config.js";
 import { hookMain, statusLineMain } from "./hook.js";
-import { AGENTS, applyInit, applyUninstall, planInit, planUninstall, type AgentName, type Plan } from "./install.js";
+import { AGENTS, MARK, applyInit, applyUninstall, planInit, planUninstall, type AgentName, type Plan } from "./install.js";
 import { exampleExtend, fmt, measures, over } from "./rules/budget.js";
 import { latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
 import { readNewUsage, usageFor } from "./usage.js";
@@ -71,8 +71,11 @@ async function confirm(question: string): Promise<boolean> {
 }
 
 function showPlan(p: Plan, verb: string): void {
-  const before = JSON.stringify({ hooks: p.before.hooks ?? {}, statusLine: p.before.statusLine }, null, 2);
-  const after = JSON.stringify({ hooks: p.after.hooks ?? {}, statusLine: p.after.statusLine }, null, 2);
+  // what init touches: "hooks", the status line, and Antigravity's named "agentbudgie" entry
+  const ours = (s: Plan["before"]) => JSON.stringify({ hooks: s.hooks ?? {}, statusLine: s.statusLine,
+    ...(s[MARK] ? { [MARK]: s[MARK] } : {}) }, null, 2);
+  const before = ours(p.before);
+  const after = ours(p.after);
   console.log(`${verb} ${p.path}\n`);
   if (before === after) {
     console.log("Nothing to change.");

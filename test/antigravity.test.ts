@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { canonTool, runAntigravityHook } from "../src/agents/antigravity.js";
+import { canonTool, lastReply, runAntigravityHook } from "../src/agents/antigravity.js";
 import { withOurs, withoutOurs } from "../src/install.js";
 import { loadState } from "../src/state.js";
 
@@ -105,4 +105,28 @@ test("Antigravity install: one named entry, handlers listed directly for events 
   assert.ok(ours.SessionStart && ours.PostToolUse && ours.Stop);
   assert.deepEqual(withoutOurs(next, undefined), theirs);
   assert.deepEqual(withOurs(next, false, "antigravity").next, next);  // init twice: still one entry
+});
+
+test("Antigravity: tokens from the transcript, one line per model call, counted once", () => {
+  const { proj, transcript } = setup({ budget: { ...NO_LIMITS } });
+  const step = (i: number, input: number, cached: number, output: number) => JSON.stringify({ step_index: i, source: "MODEL",
+    type: "PLANNER_RESPONSE", status: "DONE", created_at: "2026-12-21T10:00:00Z", model: "gemini-x", input_tokens: input,
+    cache_read_tokens: cached, output_tokens: output, tool_calls: [] }) + "\n";
+  writeFileSync(transcript, JSON.stringify({ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", status: "DONE", content: "hi" }) + "\n" +
+    step(1, 1200, 0, 100) + step(3, 300, 1000, 50));
+  const b = base("a5", proj, transcript);
+  runAntigravityHook({ ...b, hookEventName: "PreInvocation", invocationNum: 2 });
+  runAntigravityHook({ ...b, hookEventName: "PostInvocation", invocationNum: 2 });
+  assert.deepEqual(loadState("antigravity-a5")!.tokens, { input: 1500, output: 150, cacheWrite: 0, cacheRead: 1000 });
+});
+
+test("Antigravity: the last reply for the save point is the transcript's last model text", () => {
+  const { transcript } = setup({ budget: { ...NO_LIMITS } });
+  const line = (o: object) => JSON.stringify({ status: "DONE", ...o }) + "\n";
+  writeFileSync(transcript, line({ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "go" }) +
+    line({ step_index: 1, source: "MODEL", type: "PLANNER_RESPONSE", content: "", tool_calls: [{ name: "write_file" }] }) +
+    line({ step_index: 2, source: "MODEL", type: "PLANNER_RESPONSE", content: "Done: calc.js written; tests left." }) +
+    line({ step_index: 3, source: "MODEL", type: "GENERIC", content: "status" }));
+  assert.equal(lastReply(transcript), "Done: calc.js written; tests left.");
+  assert.equal(lastReply(undefined), undefined);
 });

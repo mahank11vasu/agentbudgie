@@ -8,6 +8,7 @@
 // - PostToolUse can replace a result (overwriteResult), but can't add a note beside it;
 // - a hook that fails or prints bad JSON is ignored (fail open), so every answer is plain JSON on exit 0;
 // - hooks carry no token counts: they're read from the transcript.
+import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { handle, type Answer, type Event } from "../engine.js";
 import type { SessionState } from "../state.js";
@@ -57,6 +58,30 @@ function commandFailed(out: string): string | undefined {
   return m && m[1] !== "0" ? `Exit code ${m[1]}` : undefined;
 }
 
+const TAIL = 256 * 1024;
+
+/** The agent's last reply, for the save point: Stop doesn't carry it, the transcript's last model
+ * line with text does. */
+export function lastReply(path: string | undefined): string | undefined {
+  if (!path) return undefined;
+  try {
+    const size = statSync(path).size;
+    const len = Math.min(size, TAIL);
+    const buf = Buffer.alloc(len);
+    const fd = openSync(path, "r");
+    try { readSync(fd, buf, 0, len, size - len); } finally { closeSync(fd); }
+    const lines = buf.toString("utf8").split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].includes('"MODEL"')) continue;
+      try {
+        const e = JSON.parse(lines[i]) as { source?: string; type?: string; content?: unknown };
+        if (e.source === "MODEL" && e.type === "PLANNER_RESPONSE" && typeof e.content === "string" && e.content.trim()) return e.content;
+      } catch { /* a cut first line, or not JSON */ }
+    }
+  } catch { /* no transcript */ }
+  return undefined;
+}
+
 function toEvent(input: AntigravityInput): Event | undefined {
   // a subagent's calls come with its own conversationId and the parent's rootConversationId
   const agentId = input.rootConversationId && input.rootConversationId !== input.conversationId ? input.conversationId : undefined;
@@ -81,7 +106,7 @@ function toEvent(input: AntigravityInput): Event | undefined {
       return { kind: "afterTool", tool: c.tool, input: c.input, response: out, agentId,
         bash: c.tool === "Bash" ? { stdout: out, stderr: "" } : undefined, saveId: input.toolCall?.id };
     }
-    case "Stop": return agentId ? undefined : { kind: "turnEnd" };
+    case "Stop": return agentId ? undefined : { kind: "turnEnd", lastMessage: lastReply(input.transcriptPath) };
     default: return undefined;
   }
 }
