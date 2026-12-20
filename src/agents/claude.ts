@@ -6,6 +6,7 @@ import { home, loadConfig } from "../config.js";
 import { bigNote, trimBash, type BashOutput } from "../rules/bigoutput.js";
 import { dueWarning, measures, over, stopForAgent, stopForUser, warningForAgent } from "../rules/budget.js";
 import { afterCall, afterCompact, afterFailure, beforeCall, freshGuard, type GuardState, type Stat } from "../rules/guard.js";
+import { latestSavepoint, markOffered, offerText, recordMessage, recordPrompt, recordTool, savepointDue, writeSavepoint } from "../savepoint.js";
 import { safeId, updateState, type SessionState, type Snapshot } from "../state.js";
 import { fileUsage, readNewUsage } from "../usage.js";
 
@@ -28,6 +29,9 @@ export interface HookInput {
   error?: string;                  // PostToolUseFailure
   is_interrupt?: boolean;
   scratchpad_dir?: string;         // the session's temp folder (Claude Code 2.1.257+)
+  prompt?: string;                 // UserPromptSubmit
+  source?: string;                 // SessionStart: startup, resume, clear, compact or fork
+  last_assistant_message?: string; // Stop
 }
 
 const MAX_GUARDS = 50;
@@ -82,7 +86,10 @@ export function runHook(input: HookInput, now = Date.now()): HookOutput {
 
   let out: HookOutput;
   updateState(input.session_id, AGENT, (s: SessionState) => {
-    if (input.cwd) s.cwd = input.cwd;
+    if (input.cwd) {
+      s.cwd = input.cwd;
+      s.projectDir ??= input.cwd;
+    }
     readNewUsage(s, input.transcript_path);
     const ms = measures(s, cfg, now / 1000);
 
@@ -91,9 +98,11 @@ export function runHook(input: HookInput, now = Date.now()): HookOutput {
         const o = over(ms);
         if (o.length) {
           s.stopped = { at: now, reason: o.map((m) => m.key).join(",") };
-          out = { decision: "block", reason: stopForUser(o) };
+          const file = cfg.savePoints && savepointDue(s) ? writeSavepoint(s, cfg, now) : s.savepoint?.path;
+          out = { decision: "block", reason: stopForUser(o, file) };
           return;
         }
+        recordPrompt(s, input.prompt);
         s.turns++;
         const w = dueWarning(s, cfg, ms);
         if (w) out = context(event, warningForAgent(w.level, w.m));
@@ -121,6 +130,7 @@ export function runHook(input: HookInput, now = Date.now()): HookOutput {
         if (!input.tool_name) return;
         const g = guardFor(s, input.agent_id);
         afterCall(g, input.tool_name, input.tool_input, input.tool_response, fileStat, s.steps);
+        recordTool(s, input.tool_name, input.tool_input, true);
         const resp = input.tool_response;
         if (input.tool_name === "Bash" && resp && typeof resp === "object") {
           const t = trimBash(resp as BashOutput, cfg, saver(input), CLAUDE_OUTPUT_LIMIT);
@@ -141,6 +151,7 @@ export function runHook(input: HookInput, now = Date.now()): HookOutput {
       case "PostToolUseFailure": {
         if (input.tool_name && !input.is_interrupt) {
           afterFailure(guardFor(s, input.agent_id), input.tool_name, input.tool_input, input.error ?? "");
+          recordTool(s, input.tool_name, input.tool_input, false, input.error);
         }
         return;
       }
@@ -176,8 +187,25 @@ export function runHook(input: HookInput, now = Date.now()): HookOutput {
         if (w) out = context(event, warningForAgent(w.level, w.m));
         return;
       }
+      case "Stop": {
+        recordMessage(s, input.last_assistant_message);
+        // the agent has written its summary: now the save point has everything
+        if (cfg.savePoints && savepointDue(s)) writeSavepoint(s, cfg, now);
+        return;
+      }
+      case "SessionStart": {
+        if (!cfg.savePoints || !input.cwd || (input.source !== "startup" && input.source !== "clear")) return;
+        const file = latestSavepoint(input.cwd, input.session_id!, now);
+        if (!file) return;
+        markOffered(file);
+        out = {
+          systemMessage: `agentbudgie: offered the last save point to the agent (${file})`,
+          hookSpecificOutput: { hookEventName: event, additionalContext: offerText(file, input.cwd) },
+        };
+        return;
+      }
       default:
-        return;  // SessionStart and others: state is created and time counted, nothing to say
+        return;  // others: state is created and time counted, nothing to say
     }
   }, now);
   return out;

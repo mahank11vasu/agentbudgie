@@ -110,10 +110,11 @@ export function stopForAgent(o: Measure[]): string {
 }
 
 /** What the user sees when their prompt is held back. */
-export function stopForUser(o: Measure[]): string {
+export function stopForUser(o: Measure[], savepoint?: string): string {
   const extendable = o.some((m) => m.key !== "fiveHour" && m.key !== "weekly");
   return `agentbudgie: budget used up (${o.map((m) => m.text).join("; ")}). To continue, ${howToContinue(o)}.` +
-    (extendable ? ` In Claude Code you can run it right here with \`!\`, e.g. \`! budgie extend ${exampleExtend(o)}\`.` : "");
+    (extendable ? ` In Claude Code you can run it right here with \`!\`, e.g. \`! budgie extend ${exampleExtend(o)}\`.` : "") +
+    (savepoint ? ` Or start a new session: the save point at ${savepoint} is offered to it, so the work carries on.` : "");
 }
 
 export function warningForAgent(level: number, m: Measure): string {
