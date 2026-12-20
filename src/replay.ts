@@ -23,6 +23,7 @@ export interface ReplayResult {
   failures: number;
   rereads: number;
   rereadChars: number;   // size of the results the refused re-reads would have returned
+  rereadFiles: Record<string, { count: number; chars: number }>;  // the same, per file
   trims: number;
   trimmedChars: number;
   examples: Example[];
@@ -31,7 +32,7 @@ export interface ReplayResult {
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 export function emptyResult(): ReplayResult {
-  return { files: 0, calls: 0, loops: 0, failures: 0, rereads: 0, rereadChars: 0, trims: 0, trimmedChars: 0, examples: [] };
+  return { files: 0, calls: 0, loops: 0, failures: 0, rereads: 0, rereadChars: 0, rereadFiles: {}, trims: 0, trimmedChars: 0, examples: [] };
 }
 
 const IMAGE_CHARS = 6_400;  // an image costs roughly 1,600 tokens; counted as this many characters
@@ -50,8 +51,20 @@ function textOf(content: unknown): string {
   return "";
 }
 
-export async function replayFile(path: string, cfg: Config, r: ReplayResult, maxExamples: number,
-                                 only?: Example["kind"]): Promise<void> {
+/** A session file entry, as far as the rules need it. */
+export interface Entry {
+  type?: string; subtype?: string; isSidechain?: boolean; timestamp?: string; agentId?: string;
+  message?: { content?: unknown }; toolUseResult?: unknown;
+}
+
+/** True for the lines a replay needs: cheap, before parsing. */
+export function replayWants(line: string): boolean {
+  return line.includes('"tool_use"') || line.includes('"tool_result"') || line.includes("compact_boundary");
+}
+
+/** A function that plays one parsed entry at a time of one session file through the rules. */
+export function replayer(path: string, cfg: Config, r: ReplayResult, maxExamples: number,
+                         only?: Example["kind"]): (e: Entry) => void {
   const guards: Record<string, GuardState> = {};
   const pending = new Map<string, { name: string; input: unknown; agent: string }>();
   const version = new Map<string, number>();
@@ -62,22 +75,11 @@ export async function replayFile(path: string, cfg: Config, r: ReplayResult, max
   const guard = (agent: string) => (guards[agent] ??= freshGuard());
   r.files++;
 
-  const lines = createInterface({ input: createReadStream(path, { encoding: "utf8" }), crlfDelay: Infinity });
-  for await (const line of lines) {
-    if (!line.includes('"tool_use"') && !line.includes('"tool_result"') && !line.includes("compact_boundary")) continue;
-    let e: {
-      type?: string; subtype?: string; isSidechain?: boolean; timestamp?: string; agentId?: string;
-      message?: { content?: unknown }; toolUseResult?: unknown;
-    };
-    try {
-      e = JSON.parse(line);
-    } catch {
-      continue;
-    }
+  return (e: Entry) => {
     const agent = e.isSidechain ? `side:${e.agentId ?? ""}` : "main";
     if (e.type === "system" && e.subtype === "compact_boundary") {
       for (const g of Object.values(guards)) afterCompact(g);
-      continue;
+      return;
     }
     const blocks = Array.isArray(e.message?.content) ? (e.message!.content as Record<string, unknown>[]) : [];
     for (const b of blocks) {
@@ -93,7 +95,14 @@ export async function replayFile(path: string, cfg: Config, r: ReplayResult, max
           else if (kind === "failure") r.failures++;
           else {
             r.rereads++;
-            r.rereadChars += lastReadSize.get(JSON.stringify(b.input)) ?? 0;
+            const chars = lastReadSize.get(JSON.stringify(b.input)) ?? 0;
+            r.rereadChars += chars;
+            const fp = (b.input as { file_path?: unknown } | undefined)?.file_path;
+            if (typeof fp === "string") {
+              const f = (r.rereadFiles[fp] ??= { count: 0, chars: 0 });
+              f.count++;
+              f.chars += chars;
+            }
           }
           if (r.examples.length < maxExamples && (!only || only === kind)) r.examples.push({ kind, file: path, at: e.timestamp, call: preview(b.name, b.input) });
         }
@@ -128,6 +137,23 @@ export async function replayFile(path: string, cfg: Config, r: ReplayResult, max
         if (call.name === "Bash") epoch++;
       }
     }
+  };
+}
+
+export async function replayFile(path: string, cfg: Config, r: ReplayResult, maxExamples: number,
+                                 only?: Example["kind"], since?: number): Promise<void> {
+  const feed = replayer(path, cfg, r, maxExamples, only);
+  const lines = createInterface({ input: createReadStream(path, { encoding: "utf8" }), crlfDelay: Infinity });
+  for await (const line of lines) {
+    if (!replayWants(line)) continue;
+    let e: Entry;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (since && e.timestamp && Date.parse(e.timestamp) < since) continue;  // before the window
+    feed(e);
   }
 }
 
