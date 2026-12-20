@@ -84,12 +84,20 @@ export function dueWarning(s: SessionState, cfg: Config, ms: Measure[]): { level
 }
 
 const EXTEND = "`budgie extend` (or `npx agentbudgie extend`)";
+const EXAMPLE: Record<Measure["key"], string> = {
+  tokens: "200k", turns: "10 prompts", steps: "20 steps", minutes: "30m", usd: "$2", fiveHour: "", weekly: "",
+};
+
+/** An `extend` amount that fits what ran out, e.g. "20 steps" when tool calls ran out. */
+export function exampleExtend(o: Measure[]): string {
+  return EXAMPLE[o.find((m) => EXAMPLE[m.key])?.key ?? "tokens"] || "200k";
+}
 
 function howToContinue(o: Measure[]): string {
   const plan = o.some((m) => m.key === "fiveHour" || m.key === "weekly");
   const other = o.some((m) => m.key !== "fiveHour" && m.key !== "weekly");
   const parts: string[] = [];
-  if (other) parts.push(`run ${EXTEND}, e.g. \`budgie extend 200k\` or \`budgie extend 20 steps\``);
+  if (other) parts.push(`run ${EXTEND}, e.g. \`budgie extend ${exampleExtend(o)}\``);
   if (plan) parts.push("raise or remove the plan limit stop in ~/.agentbudgie/config.json, or wait for the limit to reset");
   return parts.join("; or ");
 }
@@ -105,7 +113,7 @@ export function stopForAgent(o: Measure[]): string {
 export function stopForUser(o: Measure[]): string {
   const extendable = o.some((m) => m.key !== "fiveHour" && m.key !== "weekly");
   return `agentbudgie: budget used up (${o.map((m) => m.text).join("; ")}). To continue, ${howToContinue(o)}.` +
-    (extendable ? " In Claude Code you can run it right here with `!`, e.g. `! budgie extend 200k`." : "");
+    (extendable ? ` In Claude Code you can run it right here with \`!\`, e.g. \`! budgie extend ${exampleExtend(o)}\`.` : "");
 }
 
 export function warningForAgent(level: number, m: Measure): string {

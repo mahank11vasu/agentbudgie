@@ -8,7 +8,7 @@ import { parseAmount } from "./amount.js";
 import { loadConfig } from "./config.js";
 import { hookMain, statusLineMain } from "./hook.js";
 import { applyInit, applyUninstall, planInit, planUninstall, type Plan } from "./install.js";
-import { fmt, measures, over } from "./rules/budget.js";
+import { exampleExtend, fmt, measures, over } from "./rules/budget.js";
 import { latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
 
 const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
@@ -118,7 +118,7 @@ function status(args: string[]): void {
   console.log(`\n  tokens: ${fmt(t.input)} in, ${fmt(t.output)} out, ${fmt(t.cacheWrite)} cache writes, ${fmt(t.cacheRead)} cache reads`);
   if (s.snapshot?.contextPercent !== undefined) console.log(`  context window: ${Math.round(s.snapshot.contextPercent)}% full`);
   const o = over(ms);
-  if (o.length) console.log(`\n  STOPPED: ${o.map((m) => m.text).join("; ")}. Continue with: budgie extend 200k`);
+  if (o.length) console.log(`\n  STOPPED: ${o.map((m) => m.text).join("; ")}. Continue with: budgie extend ${exampleExtend(o)}`);
 }
 
 function extend(args: string[]): void {

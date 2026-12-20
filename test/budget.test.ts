@@ -49,7 +49,7 @@ test("messages say what is over and how to continue", () => {
   s.steps = 10;
   const o = over(measures(s, cfg({ steps: 10 })));
   assert.match(stopForAgent(o), /10 of 10 tool calls/);
-  assert.match(stopForUser(o), /budgie extend/);
+  assert.match(stopForUser(o), /budgie extend 20 steps/);
   s.snapshot = { at: 0, weeklyPercent: 99 };
   const plan = over(measures(s, cfg({ weeklyPercent: 98 })));
   assert.match(stopForUser(plan), /wait for the limit to reset/);
