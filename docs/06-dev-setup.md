@@ -8,9 +8,9 @@
 ## First time
 
 ```bash
-cd ~/Desktop/github-personal/agentbudgie
+cd agentbudgie
 npm install          # dev tools only: typescript and @types/node
-npm run build        # src/ -> dist/
+npm run build        # src/ -> build/
 npm test             # node --test
 ```
 

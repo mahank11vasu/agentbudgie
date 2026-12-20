@@ -35,12 +35,15 @@ Docs, licence, folder layout.
 - **Done when:** a stopped session can be picked up in a new one without re-explaining the task.
 - **Result:** a real Claude Code session with a 3 tool call budget wrote two files and stopped before running the tests. A new session given only "carry on" read the save point, ran the tests (5 pass) and changed nothing that was already done.
 
-## Step 4: Report
+## Step 4: Report ✅
 
-- `budgie report` for the last session, or `--days 7`.
-- Tokens by tool, the most re-read files, loops caught, biggest outputs, and the share that was waste.
-- `--json` for scripts.
+- `budgie report` for the latest session, `--session ID`, given files, or `--days N` (only what happened inside those days).
+- Tokens (in, out, cache writes, cache reads, weighted), Claude Code's own cost estimate for a session, tool calls, and output by tool.
+- Waste: unchanged re-reads, outputs over the cut size, stuck loops, repeat failures, and their share of all tool output. The most re-read files, the most read files, the biggest outputs, the biggest sessions.
+- What agentbudgie itself did, from its records, for sessions it guarded.
+- One pass over the files; `--json` for scripts.
 - **Done when:** on a week of our own sessions, the report shows where the waste was, and the numbers match the session files.
+- **Result:** a week of real sessions (47 files, 3.3 GB) reports in about 9 seconds. On 6 sessions with their subagents (42 files), an independent count gave the same input, output, cache write and cache read tokens and the same 13,044 tool calls, to the token.
 
 ## Step 5: Codex and Gemini CLI
 

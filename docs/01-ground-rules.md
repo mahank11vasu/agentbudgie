@@ -29,3 +29,9 @@
 
 - MIT licence. The repo stays private while we build it, and goes public only when we say so.
 - No secrets, keys or personal session files in the repo. Test fixtures are made-up sessions.
+
+## Real sessions stay private
+
+- Real session files are read on the user's machine only. They are never committed, copied into tests, or quoted in docs.
+- Docs and commit messages give results from real sessions as numbers only: no project names, session titles, session IDs, file paths or prompt text.
+- Test session files are made up.

@@ -4,7 +4,7 @@ A budgie on your coding agent's shoulder. It squawks before the agent burns your
 
 agentbudgie stops waste **while it happens** in Claude Code (then Codex and Gemini CLI): stuck loops, re-reading files that haven't changed, huge command outputs, and long tasks that run past their budget. It works through the agent's own hooks: no proxy, no API key, no account, nothing leaves your machine.
 
-**Status:** Steps 1 to 3 built for Claude Code: budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut, and save points so a stopped task carries on in a new session. Not published yet. See [docs/04-roadmap.md](docs/04-roadmap.md).
+**Status:** Steps 1 to 4 built for Claude Code: budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut, save points so a stopped task carries on in a new session, and a report of where the tokens went. Not published yet. See [docs/04-roadmap.md](docs/04-roadmap.md).
 
 ## Try it (from this repo)
 
@@ -14,6 +14,8 @@ node build/src/cli.js init --project /path/to/a/test/project   # shows the chang
 node build/src/cli.js status
 node build/src/cli.js extend 200k
 node build/src/cli.js savepoint        # write a save point for the latest session
+node build/src/cli.js report           # where the latest session's tokens went, and the waste
+node build/src/cli.js report --days 7  # the same for a week
 node build/src/cli.js replay --days 7  # what the rules would have caught in your recent sessions
 node build/src/cli.js uninstall --project /path/to/a/test/project
 ```
