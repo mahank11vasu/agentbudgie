@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// budgie init | uninstall | status | extend | savepoint | replay | hook | statusline
+// budgie init | uninstall | status | extend | savepoint | report | replay | hook | statusline
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { dirname, join } from "node:path";
@@ -13,6 +13,7 @@ import { latestSessionId, loadState, safeId, updateState, type Extra } from "./s
 import { readNewUsage } from "./usage.js";
 import { emptyResult, recentSessionFiles, replayFile } from "./replay.js";
 import { writeSavepoint } from "./savepoint.js";
+import { buildReport, formatReport, sessionFile, withSubagents } from "./report.js";
 
 const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
 
@@ -26,6 +27,8 @@ const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
         keep going on purpose: 200k | 1.5M (tokens), 20 steps, 10 prompts, 30m, $2
   budgie savepoint [--session ID]
         write a save point for a session now (one is written by itself when a budget stops it)
+  budgie report [--days N | --session ID | FILES...] [--json]
+        where the tokens went and how much was waste: the latest session, or the last N days
   budgie replay [FILES...] [--days N] [--examples N] [--only loop|failure|reread] [--json]
         play recorded Claude Code sessions through the loop, re-read and big output rules
 
@@ -191,6 +194,45 @@ function savepoint(args: string[]): void {
   console.log(`Save point written: ${file}`);
 }
 
+async function report(args: string[]): Promise<void> {
+  const valued = new Set(["--days", "--session"]);
+  const given = args.filter((a, i) => !a.startsWith("--") && !valued.has(args[i - 1] ?? ""));
+  const daysArg = option(args, "days");
+  let files: string[];
+  let label: string;
+  let since: number | undefined;
+  if (given.length) {
+    files = given.flatMap(withSubagents);
+    label = given.length === 1 ? given[0] : `${given.length} session files`;
+  } else if (daysArg) {
+    const days = Number(daysArg);
+    if (!(days > 0)) {
+      console.error("--days needs a number of days, like --days 7");
+      process.exitCode = 1;
+      return;
+    }
+    since = Date.now() - days * 86_400_000;
+    files = recentSessionFiles(days);
+    label = `the last ${days} day${days === 1 ? "" : "s"}`;
+  } else {
+    const id = option(args, "session");
+    const f = sessionFile(recentSessionFiles(id ? 90 : 30), id);
+    if (!f) {
+      console.error(id ? `No Claude Code session file found for ${id} (last 90 days).` : "No Claude Code sessions in the last 30 days.");
+      process.exitCode = 1;
+      return;
+    }
+    files = withSubagents(f);
+    label = id ? `session ${id}` : "the latest session";
+  }
+  const r = await buildReport(files, loadConfig(), since);
+  if (flag(args, "json")) {
+    console.log(JSON.stringify(r, null, 2));
+    return;
+  }
+  console.log(formatReport(r, label));
+}
+
 async function replay(args: string[]): Promise<void> {
   const days = Number(option(args, "days") ?? 7);
   const maxExamples = Number(option(args, "examples") ?? 10);
@@ -236,6 +278,7 @@ async function main(argv: string[]): Promise<void> {
     case "status": return status(args);
     case "extend": return extend(args);
     case "savepoint": return savepoint(args);
+    case "report": return report(args);
     case "replay": return replay(args);
     case "--version": case "-v": console.log(version()); return;
     default: console.log(HELP);
