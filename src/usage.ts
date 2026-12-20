@@ -68,6 +68,18 @@ export function readNewUsage(s: SessionState, path: string | undefined): number 
   return added;
 }
 
+/** Token use in a whole file, e.g. a finished subagent's session file. */
+export function fileUsage(path: string): Tokens {
+  const s = { read: { offset: 0, recentIds: [] }, tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 },
+    transcriptPath: path } as unknown as SessionState;
+  for (;;) {  // big files are read in parts; stop when a read makes no progress
+    const before = s.read.offset;
+    readNewUsage(s, path);
+    if (s.read.offset === before) break;
+  }
+  return s.tokens;
+}
+
 export function weighted(t: Tokens, w: Config["weights"]): number {
   return Math.round(t.input * w.input + t.output * w.output + t.cacheWrite * w.cacheWrite + t.cacheRead * w.cacheRead);
 }

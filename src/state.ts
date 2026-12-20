@@ -35,6 +35,7 @@ export interface SessionState {
   stopped?: { at: number; reason: string };
   extra: Extra;                                    // added by `budgie extend`
   snapshot?: Snapshot;
+  subagents?: string[];                            // finished subagents already counted
 }
 
 const IDLE_GAP_MS = 5 * 60_000;  // a gap longer than this is a break, not work
@@ -92,14 +93,17 @@ function lock(path: string): () => void {
 }
 
 /** Load (or create), change and save a session's state in one locked step. */
-export function updateState(id: string, agent: string, change: (s: SessionState) => void, now = Date.now()): SessionState {
+export function updateState(id: string, agent: string, change: (s: SessionState) => void, now = Date.now(),
+                            countTime = true): SessionState {
   mkdirSync(sessionsDir(), { recursive: true });
   const path = pathFor(id);
   const unlock = lock(path);
   try {
     const s = loadState(id) ?? freshState(id, agent, now);
-    s.activeMs += Math.max(0, Math.min(now - s.lastEventAt, IDLE_GAP_MS));
-    s.lastEventAt = now;
+    if (countTime) {
+      s.activeMs += Math.max(0, Math.min(now - s.lastEventAt, IDLE_GAP_MS));
+      s.lastEventAt = now;
+    }
     change(s);
     const tmp = `${path}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(s));
