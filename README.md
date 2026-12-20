@@ -21,7 +21,7 @@ node build/src/cli.js replay --days 7  # what the rules would have caught in you
 node build/src/cli.js uninstall --project /path/to/a/test/project
 ```
 
-What the agent says when it hits a budget (a real Claude Code run, budget of 2 tool calls):
+What the agent says when it hits a budget (a test run in Claude Code, budget of 2 tool calls):
 
 > I read f1.txt and f2.txt, but I haven't read f3.txt, f4.txt or f5.txt. The session's tool-call budget (2 of 2) is used up, so further tool calls are paused until you raise it.
 

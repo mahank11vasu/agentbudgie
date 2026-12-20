@@ -76,7 +76,7 @@ We use two sources, in this order:
 
 **Report.** `budgie report` shows where a session's tokens went: totals, output by tool, the waste the rules find, the most read files, the biggest outputs, and what agentbudgie did. `--days 7` covers a week, counting only what happened in it. Claude Code's cost estimate is shown for whole sessions only, because it's recorded per run of the program, not per day. It reads the session files on your machine and prints to your terminal; nothing is saved or sent.
 
-**Replay.** `budgie replay [--days N]` plays recorded Claude Code sessions through the loop, failure, re-read and big-output rules and shows what would have been caught, with examples. It's how the defaults were checked, and it changes nothing.
+**Replay.** `budgie replay [--days N]` plays recorded Claude Code sessions through the loop, failure, re-read and big-output rules and shows what would have been caught, with examples. It changes nothing.
 
 **Save point.** When a budget stops the session, after the agent's last reply: `.agentbudgie/savepoint-<time>.md` in the folder the session started in. It has the first prompt and the latest few, the agent's last reply (usually its own summary of what's done and left), the files changed through the edit tools, the last 15 Bash commands with ok or FAILED, and `git status`. The folder gets a `.gitignore` of `*`, because a save point can hold prompts and paths. The next new session in that project is told where it is and to read it if the request carries on that work, so "carry on" is enough. `budgie savepoint` writes one by hand. Turn it all off with `"savePoints": false`.
 
