@@ -6,6 +6,7 @@ import { updateState, type SessionState, type Snapshot } from "../state.js";
 import { fileUsage, readNewUsage } from "../usage.js";
 
 export const AGENT = "claude";
+const HARD_STOP_AFTER_DENIALS = 3;
 
 export interface HookInput {
   session_id?: string;
@@ -53,6 +54,7 @@ export function runHook(input: HookInput, now = Date.now()): HookOutput {
         const o = over(ms);
         if (o.length) {
           s.stopped = { at: now, reason: o.map((m) => m.key).join(",") };
+          s.denied = (s.denied ?? 0) + 1;
           out = { hookSpecificOutput: { hookEventName: event, permissionDecision: "deny", permissionDecisionReason: stopForAgent(o) } };
           return;
         }
@@ -74,7 +76,13 @@ export function runHook(input: HookInput, now = Date.now()): HookOutput {
         const o = over(ms);
         if (o.length) {
           s.stopped = { at: now, reason: o.map((m) => m.key).join(",") };
-          out = { decision: "block", reason: stopForAgent(o) };
+          // Let the agent write its summary: tools are refused from here on. Only if it keeps
+          // trying tools anyway is the loop stopped outright.
+          if ((s.denied ?? 0) >= HARD_STOP_AFTER_DENIALS) out = { decision: "block", reason: stopForAgent(o) };
+          else if (!s.warned.includes(100)) {
+            s.warned.push(100);
+            out = context(event, stopForAgent(o));
+          }
           return;
         }
         const w = dueWarning(s, cfg, ms);

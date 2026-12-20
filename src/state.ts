@@ -36,6 +36,7 @@ export interface SessionState {
   extra: Extra;                                    // added by `budgie extend`
   snapshot?: Snapshot;
   subagents?: string[];                            // finished subagents already counted
+  denied?: number;                                 // tool calls refused since the last extend
 }
 
 const IDLE_GAP_MS = 5 * 60_000;  // a gap longer than this is a break, not work

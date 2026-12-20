@@ -10,6 +10,7 @@ import { hookMain, statusLineMain } from "./hook.js";
 import { applyInit, applyUninstall, planInit, planUninstall, type Plan } from "./install.js";
 import { exampleExtend, fmt, measures, over } from "./rules/budget.js";
 import { latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
+import { readNewUsage } from "./usage.js";
 
 const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
 
@@ -102,11 +103,13 @@ function bar(percent: number): string {
 
 function status(args: string[]): void {
   const id = sessionArg(args);
-  const s = id ? loadState(id) : undefined;
-  if (!s) {
+  const found = id ? loadState(id) : undefined;
+  if (!id || !found) {
     console.log("No sessions yet. Start a Claude Code session after `budgie init`.");
     return;
   }
+  // the session file is written a little after the hooks run: catch up before showing numbers
+  const s = updateState(id, found.agent, (st) => { readNewUsage(st, st.transcriptPath); }, Date.now(), false);
   const cfg = loadConfig(s.cwd);
   const ms = measures(s, cfg);
   console.log(`Session ${s.id}${s.cwd ? `  (${s.cwd})` : ""}`);
@@ -143,6 +146,7 @@ function extend(args: string[]): void {
   const s = updateState(id, "claude", (s) => {
     for (const [k, v] of Object.entries(add) as [keyof Extra, number][]) s.extra[k] += v;
     delete s.stopped;
+    s.denied = 0;
     s.warned = [];  // fresh heads-ups for the new room
   }, Date.now(), false);
   const ms = measures(s, loadConfig(s.cwd));

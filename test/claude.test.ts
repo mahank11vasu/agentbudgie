@@ -33,17 +33,21 @@ test("tool calls are allowed under budget and refused at it, with a reason", () 
   assert.equal(loadState("s1")?.steps, 1);
 });
 
-test("PostToolBatch gives a heads-up, then stops the loop at the limit", () => {
+test("PostToolBatch: heads-up, then a wrap-up note at the limit, a hard stop only after repeated refusals", () => {
   const { dir, transcript } = setup({ budget: { ...NO_LIMITS, tokens: 1000 } });
-  const base = { session_id: "s2", transcript_path: transcript, cwd: dir, hook_event_name: "PostToolBatch" };
+  const base = { session_id: "s2", transcript_path: transcript, cwd: dir };
+  const batch = { ...base, hook_event_name: "PostToolBatch" };
   appendFileSync(transcript, reply("m1", 850));
-  const warn = runHook(base) as any;
+  const warn = runHook(batch) as any;
   assert.match(warn.hookSpecificOutput.additionalContext, /heads-up at 80%/);
-  assert.equal(runHook(base), undefined);  // same level is not repeated
+  assert.equal(runHook(batch), undefined);  // same level is not repeated
   appendFileSync(transcript, reply("m2", 200));
-  const stop = runHook(base) as any;
-  assert.equal(stop.decision, "block");
+  const note = runHook(batch) as any;
+  assert.match(note.hookSpecificOutput.additionalContext, /used up/);  // the agent may still answer
   assert.ok(loadState("s2")?.stopped);
+  for (let i = 0; i < 3; i++) runHook({ ...base, hook_event_name: "PreToolUse" });  // it keeps trying tools
+  const stop = runHook(batch) as any;
+  assert.equal(stop.decision, "block");
 });
 
 test("a prompt over the turn limit is held back for the user", () => {
