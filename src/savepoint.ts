@@ -51,9 +51,11 @@ export function recordTool(s: SessionState, tool: string, input: unknown, ok: bo
   const i = input as Record<string, unknown>;
   const l = log(s);
   if (ok && EDIT_TOOLS.has(tool)) {
-    const path = typeof i.file_path === "string" ? i.file_path : typeof i.notebook_path === "string" ? i.notebook_path : undefined;
-    if (!path) return;
-    l.files[path] = (l.files[path] ?? 0) + 1;
+    // one path, or several (a Codex apply_patch can change many files)
+    const paths = Array.isArray(i.file_paths) ? i.file_paths.filter((p): p is string => typeof p === "string")
+      : typeof i.file_path === "string" ? [i.file_path] : typeof i.notebook_path === "string" ? [i.notebook_path] : [];
+    if (!paths.length) return;
+    for (const path of paths) l.files[path] = (l.files[path] ?? 0) + 1;
     const keys = Object.keys(l.files);
     for (const k of keys.slice(0, Math.max(0, keys.length - KEEP_FILES))) delete l.files[k];
   } else if (tool === "Bash" && typeof i.command === "string") {
