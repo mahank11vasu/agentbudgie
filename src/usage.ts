@@ -139,3 +139,11 @@ export const codexUsage: UsageParser = (line) => {
     input: Math.max(0, num(t.input_tokens) - cached), output: num(t.output_tokens),
     cacheWrite: num(t.cache_write_input_tokens), cacheRead: cached } };
 };
+
+/** Antigravity CLI transcript: filled in once the line format is known (it isn't documented). */
+export const antigravityUsage: UsageParser = () => undefined;
+
+/** The parser for a session's agent (as recorded in its state). */
+export function usageFor(agent: string | undefined): UsageParser {
+  return ({ gemini: geminiUsage, codex: codexUsage, antigravity: antigravityUsage } as Record<string, UsageParser>)[agent ?? ""] ?? claudeUsage;
+}

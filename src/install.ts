@@ -1,4 +1,4 @@
-// `budgie init` and `budgie uninstall` for Claude Code, Gemini CLI and Codex.
+// `budgie init` and `budgie uninstall` for Claude Code, Codex, Gemini CLI and Antigravity CLI.
 // init copies agentbudgie into ~/.agentbudgie/app (so hooks keep working after an `npx` run is gone),
 // then adds its hooks to the agent's settings file. uninstall removes exactly what init added.
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -8,11 +8,13 @@ import { fileURLToPath } from "node:url";
 import { home } from "./config.js";
 
 export const MARK = "agentbudgie";
-export type AgentName = "claude" | "gemini" | "codex";
-export const AGENTS: AgentName[] = ["claude", "codex", "gemini"];
+export type AgentName = "claude" | "gemini" | "codex" | "antigravity";
+export const AGENTS: AgentName[] = ["claude", "codex", "gemini", "antigravity"];
 
 interface AgentSpec {
   events: { event: string; matcher?: string }[];
+  /** Antigravity: hooks sit under a name of their own ({"agentbudgie": {"PreToolUse": [...]}}), not under "hooks" */
+  named?: boolean;
   settingsPath: (project: string | undefined) => string;
   hook: (command: string) => Record<string, unknown>;
   statusLine: boolean;
@@ -73,6 +75,23 @@ const SPECS: Record<AgentName, AgentSpec> = {
       : join(process.env.CODEX_HOME || join(homedir(), ".codex"), "hooks.json"),
     hook: (command) => ({ type: "command", command, timeout: TIMEOUT_S }),
     statusLine: false,
+  },
+  // Antigravity CLI: hooks.json holds named hooks; events without a matcher list their handlers directly.
+  // Timeouts in seconds. https://antigravity.google/docs/hooks
+  antigravity: {
+    events: [
+      { event: "SessionStart" },
+      { event: "PreInvocation" },
+      { event: "PreToolUse", matcher: "*" },
+      { event: "PostToolUse", matcher: "*" },
+      { event: "Stop" },
+    ],
+    settingsPath: (project) => project
+      ? join(resolve(project), ".agents", "hooks.json")
+      : join(homedir(), ".gemini", "config", "hooks.json"),
+    hook: (command) => ({ type: "command", command, timeout: TIMEOUT_S }),
+    statusLine: false,
+    named: true,
   },
 };
 
@@ -155,6 +174,11 @@ export function withOurs(s: Settings, statusLine: boolean, agent: AgentName = "c
     { next: Settings; previousStatusLine?: Settings["statusLine"] } {
   const spec = SPECS[agent];
   const next: Settings = JSON.parse(JSON.stringify(withoutOurs(s, undefined)));
+  if (spec.named) {
+    const h = spec.hook(commandFor("hook", agent));
+    next[MARK] = Object.fromEntries(spec.events.map(({ event, matcher }) => [event, matcher ? [{ matcher, hooks: [h] }] : [h]]));
+    return { next };
+  }
   next.hooks = next.hooks ?? {};
   for (const { event, matcher } of spec.events) {
     const group = { ...(matcher ? { matcher } : {}), hooks: [spec.hook(commandFor("hook", agent))] };
@@ -171,6 +195,8 @@ export function withOurs(s: Settings, statusLine: boolean, agent: AgentName = "c
 /** Settings with every hook of ours removed, and the user's own status line put back. */
 export function withoutOurs(s: Settings, previous: Settings["statusLine"] | undefined): Settings {
   const next: Settings = JSON.parse(JSON.stringify(s));
+  // Antigravity's named entry: ours only if it runs our command
+  if (next[MARK] && typeof next[MARK] === "object" && JSON.stringify(next[MARK]).includes(`--${MARK}`)) delete next[MARK];
   if (next.hooks) {
     for (const [event, groups] of Object.entries(next.hooks)) {
       const kept = groups

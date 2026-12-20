@@ -10,16 +10,16 @@ import { hookMain, statusLineMain } from "./hook.js";
 import { AGENTS, applyInit, applyUninstall, planInit, planUninstall, type AgentName, type Plan } from "./install.js";
 import { exampleExtend, fmt, measures, over } from "./rules/budget.js";
 import { latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
-import { readNewUsage } from "./usage.js";
+import { readNewUsage, usageFor } from "./usage.js";
 import { emptyResult, recentSessionFiles, replayFile } from "./replay.js";
 import { writeSavepoint } from "./savepoint.js";
 import { buildReport, formatReport, sessionFile, withSubagents } from "./report.js";
 
 const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
 
-  budgie init [--agent claude|codex|gemini] [--project [DIR]] [--yes] [--dry-run] [--no-statusline]
+  budgie init [--agent claude|codex|gemini|antigravity] [--project [DIR]] [--yes] [--dry-run] [--no-statusline]
         add agentbudgie's hooks to the agent (your user settings, or one project's); Claude Code by default
-  budgie uninstall [--agent claude|codex|gemini] [--project [DIR]] [--yes]
+  budgie uninstall [--agent claude|codex|gemini|antigravity] [--project [DIR]] [--yes]
         remove exactly what init added
   budgie status [--session ID]
         this session's use against its limits
@@ -97,7 +97,7 @@ async function init(args: string[]): Promise<void> {
   }
   applyInit(plan, version());
   if (agent === "codex") console.log("\nCodex runs a new hook only after you trust it: start Codex, type /hooks and trust agentbudgie's hooks.");
-  console.log(`\nDone. New ${{ claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI" }[agent]} sessions are guarded. Limits: \`budgie status\`; change them in ~/.agentbudgie/config.json.`);
+  console.log(`\nDone. New ${{ claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", antigravity: "Antigravity CLI" }[agent]} sessions are guarded. Limits: \`budgie status\`; change them in ~/.agentbudgie/config.json.`);
 }
 
 async function uninstall(args: string[]): Promise<void> {
@@ -139,7 +139,7 @@ function status(args: string[]): void {
     return;
   }
   // the session file is written a little after the hooks run: catch up before showing numbers
-  const s = updateState(id, found.agent, (st) => { readNewUsage(st, st.transcriptPath); }, Date.now(), false);
+  const s = updateState(id, found.agent, (st) => { readNewUsage(st, st.transcriptPath, usageFor(found.agent)); }, Date.now(), false);
   const cfg = loadConfig(s.cwd);
   const ms = measures(s, cfg);
   console.log(`Session ${s.id}${s.cwd ? `  (${s.cwd})` : ""}`);
@@ -196,7 +196,7 @@ function savepoint(args: string[]): void {
   }
   let file: string | undefined;
   updateState(id, found.agent, (s) => {
-    readNewUsage(s, s.transcriptPath);
+    readNewUsage(s, s.transcriptPath, usageFor(s.agent));
     file = writeSavepoint(s, loadConfig(s.projectDir ?? s.cwd), Date.now(), "written by hand");
   }, Date.now(), false);
   if (!file) {
