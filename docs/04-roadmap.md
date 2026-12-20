@@ -62,6 +62,8 @@ Docs, licence, folder layout.
 - A week of daily use with no wrong stops.
 - Go public only after we say yes (see [05](05-licence-and-launch.md)).
 - **Done when:** `npx agentbudgie init` works on a clean Mac, Linux and Windows machine.
+- **So far:** the npm package builds itself before packing; a smoke test runs the whole `npx` flow from the packed file (init, a hook call after the npx copy is gone, uninstall) and passes on Mac, and in CI on Linux and Windows with Node 18 and 22. The Claude Code plugin (`.claude-plugin/`, `hooks/hooks.json`) passes `claude plugin validate` and stopped a live test run cleanly with a save point; its marketplace entry points at the npm package, so it works once that's published. The demo GIF is in `docs/demo.gif` (`scripts/demo/` rebuilds it). The week of daily use has started.
+- **Found on the way:** Claude Code gives each Bash call a new free-text description, which made every repeat of a command look new, so the loop and repeat-failure rules never matched there (fixed: labels are ignored); tool calls refused together counted as several tries and could end a run outright (now one try per round, and a hard stop writes the save point); a stop that went on could write a second save point; an image read got a "big output" note.
 
 ## Later ideas (not planned)
 

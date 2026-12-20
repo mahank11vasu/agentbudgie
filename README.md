@@ -4,7 +4,24 @@ A budgie on your coding agent's shoulder. It squawks before the agent burns your
 
 agentbudgie stops waste **while it happens** in Claude Code, Codex, Gemini CLI and Antigravity CLI: stuck loops, re-reading files that haven't changed, huge command outputs, and long tasks that run past their budget. It works through the agent's own hooks: no proxy, no API key, no account, nothing leaves your machine.
 
+![agentbudgie refusing a test run that failed three times in a row](docs/demo.gif)
+
 **Status:** Steps 1 to 5 built, for Claude Code, Codex and Antigravity CLI (Gemini CLI too, checked by tests): budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut, save points so a stopped task carries on in a new session, and a report of where the tokens went. Not published yet. See [docs/04-roadmap.md](docs/04-roadmap.md).
+
+## Install (once published)
+
+```bash
+npx agentbudgie init                      # Claude Code: hooks and status line in ~/.claude/settings.json
+npx agentbudgie init --agent codex        # or --agent gemini, --agent antigravity
+```
+
+Or as a Claude Code plugin (hooks only; `budgie init` also adds the status line):
+
+```
+/plugin install agentbudgie --marketplace mahank11vasu/agentbudgie
+```
+
+With both, the plugin's hooks step aside, so nothing is counted twice. Needs Node 18 or later.
 
 ## Try it (from this repo)
 

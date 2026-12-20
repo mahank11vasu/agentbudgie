@@ -122,3 +122,14 @@ test("Step 2 through the hooks: a loop is refused, a big Bash output is trimmed 
   assert.ok(existsSync(join(dir, "scratch", "agentbudgie-output-big1.txt")));
   assert.equal(loadState("s7")?.guards?.main.caught.trims, 1);
 });
+
+test("a big text result gets a note once; a big image doesn't", () => {
+  const { dir, transcript } = setup({ budget: { ...NO_LIMITS } });
+  const base = { session_id: "s-note", transcript_path: transcript, cwd: dir, hook_event_name: "PostToolUse" };
+  const image = runHook({ ...base, tool_name: "Read", tool_input: { file_path: join(dir, "shot.png") },
+    tool_response: { type: "image", file: { base64: "A".repeat(90_000), type: "image/png" } } });
+  assert.equal(image, undefined);
+  const text = runHook({ ...base, tool_name: "Grep", tool_input: { pattern: "x" }, tool_response: { content: "x".repeat(90_000) } }) as any;
+  assert.match(text.hookSpecificOutput.additionalContext, /about 90k characters/);
+  assert.equal(runHook({ ...base, tool_name: "Grep", tool_input: { pattern: "y" }, tool_response: { content: "y".repeat(90_000) } }), undefined);
+});

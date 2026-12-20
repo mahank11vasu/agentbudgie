@@ -149,8 +149,10 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
         return { bash: t.output };
       }
       if (cfg.bigOutput.noteChars === null || g.noted.includes(ev.tool)) return undefined;
-      const size = JSON.stringify(ev.response ?? null).length;
-      if (size <= cfg.bigOutput.noteChars) return undefined;
+      const json = JSON.stringify(ev.response ?? null);
+      // an image comes as base64 but costs the agent far fewer tokens than its characters: no note
+      if (json.length <= cfg.bigOutput.noteChars || json.includes('"base64"')) return undefined;
+      const size = json.length;
       g.noted.push(ev.tool);
       return { context: bigNote(ev.tool, size) };
     }
