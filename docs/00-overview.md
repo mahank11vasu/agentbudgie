@@ -34,7 +34,7 @@ A small local tool that sits on the agent's shoulder through the agent's own hoo
 
 - Works with Claude Code first, through its hooks.
 - One command to install: `npx agentbudgie init`. One small config file.
-- Budgets, loop stop, re-read stop, big output warning, save points, report.
+- Budgets, loop stop, re-read stop, big output trim, save points, report.
 - Everything stays on the machine.
 
 ## What v1 does not do
