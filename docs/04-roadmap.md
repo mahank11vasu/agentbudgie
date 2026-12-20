@@ -45,15 +45,16 @@ Docs, licence, folder layout.
 - **Done when:** on a week of our own sessions, the report shows where the waste was, and the numbers match the session files.
 - **Result:** a week of real sessions (47 files, 3.3 GB) reports in about 9 seconds. On 6 sessions with their subagents (42 files), an independent count gave the same input, output, cache write and cache read tokens and the same 13,044 tool calls, to the token.
 
-## Step 5: Codex and Gemini CLI
+## Step 5: Codex, Gemini CLI and Antigravity CLI
 
 - One rule engine (`src/engine.ts`), small adapters per agent (`src/agents/`). ✅
 - Codex through its hooks (`hooks.json`): `budgie init --agent codex`. ✅
 - Gemini CLI through its hooks (`settings.json`): `budgie init --agent gemini`. ✅ (tests only, see below)
+- Antigravity CLI through its hooks (`hooks.json`): `budgie init --agent antigravity`. ✅
 - **Done when:** the Step 1 to 3 checks pass on both.
 - **Result, Codex (0.179.0, live):** a 3 tool call budget stopped the task cleanly, the agent wrote what was left, and a save point was written; a new session given only "carry on" finished the task from it; the 4th identical failing call was refused and the 5th let through; a 19k-character output was cut and the agent still read the last line right; tokens and the plan's 5-hour and weekly limits were read from Codex's own file.
 - **Result, Gemini CLI (0.74.1):** Google stopped serving free and Google One accounts on Gemini CLI in June 2026, so it couldn't be run live with a personal account. The adapter is checked by tests built from its docs and source.
-- **Next:** Antigravity CLI, Google's replacement for free accounts. Its hooks differ (other event names, no token counts in hook input).
+- **Result, Antigravity CLI (1.6.1, live, free account):** a 3 tool call budget stopped the task cleanly, the agent wrote what was left, and a save point was written; a new session given only "carry on" finished the task from it (4 tests pass); the 4th identical failing call was refused and the 5th let through; tokens read from the transcript matched Antigravity's own totals to the token. Long outputs are already cut by Antigravity itself before the hook sees them, so agentbudgie's cut is checked by tests.
 
 ## Step 6: Package and launch
 

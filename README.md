@@ -2,16 +2,16 @@
 
 A budgie on your coding agent's shoulder. It squawks before the agent burns your quota.
 
-agentbudgie stops waste **while it happens** in Claude Code (then Codex and Gemini CLI): stuck loops, re-reading files that haven't changed, huge command outputs, and long tasks that run past their budget. It works through the agent's own hooks: no proxy, no API key, no account, nothing leaves your machine.
+agentbudgie stops waste **while it happens** in Claude Code, Codex, Gemini CLI and Antigravity CLI: stuck loops, re-reading files that haven't changed, huge command outputs, and long tasks that run past their budget. It works through the agent's own hooks: no proxy, no API key, no account, nothing leaves your machine.
 
-**Status:** Steps 1 to 5 built, for Claude Code and Codex (Gemini CLI too, checked by tests): budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut, save points so a stopped task carries on in a new session, and a report of where the tokens went. Not published yet. See [docs/04-roadmap.md](docs/04-roadmap.md).
+**Status:** Steps 1 to 5 built, for Claude Code, Codex and Antigravity CLI (Gemini CLI too, checked by tests): budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut, save points so a stopped task carries on in a new session, and a report of where the tokens went. Not published yet. See [docs/04-roadmap.md](docs/04-roadmap.md).
 
 ## Try it (from this repo)
 
 ```bash
 npm install && npm run build
 node build/src/cli.js init --project /path/to/a/test/project   # shows the change, asks first
-node build/src/cli.js init --agent codex                        # or --agent gemini
+node build/src/cli.js init --agent codex                        # or --agent gemini, --agent antigravity
 node build/src/cli.js status
 node build/src/cli.js extend 200k
 node build/src/cli.js savepoint        # write a save point for the latest session
