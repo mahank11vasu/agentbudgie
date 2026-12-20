@@ -48,15 +48,16 @@ test("a stopped session writes one save point, and the next new session is offer
   const text = readFileSync(join(proj, ".agentbudgie", files[0]), "utf8");
   assert.match(text, /Add a --verbose flag/);
   assert.match(text, /one test still fails in parse\(\)/);
-  assert.match(text, /- src\/cli\.ts/);
+  assert.match(text, /- src[\\/]cli\.ts/);
   assert.match(text, /FAILED `npm test`: Exit code 1/);
   assert.match(text, /2 of 2 tool calls/);
   assert.equal(readFileSync(join(proj, ".agentbudgie", ".gitignore"), "utf8").trim().split("\n").pop(), "*");
 
   // more turns of the same stop don't write more save points
-  runHook({ ...s1, hook_event_name: "Stop", last_assistant_message: "still stopped" });
+  const later = Date.now() + 5_000;  // seconds later: still the same stop, so no new save point
+  runHook({ ...s1, hook_event_name: "Stop", last_assistant_message: "still stopped" }, later);
   assert.equal(savepoints(proj).length, 1);
-  const held = runHook({ ...s1, hook_event_name: "UserPromptSubmit", prompt: "go on" }) as any;
+  const held = runHook({ ...s1, hook_event_name: "UserPromptSubmit", prompt: "go on" }, later + 1_000) as any;
   assert.equal(held.decision, "block");
   assert.match(held.reason, /save point at .*savepoint-/);
   assert.equal(savepoints(proj).length, 1);
@@ -66,7 +67,7 @@ test("a stopped session writes one save point, and the next new session is offer
 
   const s2 = { session_id: "new", transcript_path: join(proj, "..", "new.jsonl"), cwd: proj, hook_event_name: "SessionStart", source: "startup" };
   const offer = runHook(s2) as any;
-  assert.match(offer.hookSpecificOutput.additionalContext, /\.agentbudgie\/savepoint-.*\.md/);
+  assert.match(offer.hookSpecificOutput.additionalContext, /\.agentbudgie[\\/]savepoint-.*\.md/);
   assert.match(offer.systemMessage, /offered the last save point/);
   assert.equal(runHook({ ...s2, session_id: "third" }), undefined);  // once only
 });

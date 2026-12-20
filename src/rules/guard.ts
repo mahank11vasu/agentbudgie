@@ -30,8 +30,14 @@ function hash(text: string): string {
   return createHash("sha1").update(text).digest("hex").slice(0, 16);
 }
 
+/** What makes two calls the same: their input without free-text labels. Claude Code's Bash gives each
+ * call a new `description` ("Run the tests again"), which mustn't make a repeated command look new. */
+const LABELS = new Set(["description", "toolSummary"]);
+
 export function callKey(tool: string, input: unknown): string {
-  return hash(`${tool}\0${JSON.stringify(input ?? null)}`);
+  const i = typeof input === "object" && input !== null && !Array.isArray(input)
+    ? Object.fromEntries(Object.entries(input).filter(([k]) => !LABELS.has(k))) : input;
+  return hash(`${tool}\0${JSON.stringify(i ?? null)}`);
 }
 
 function inputOf(input: unknown): Record<string, unknown> {

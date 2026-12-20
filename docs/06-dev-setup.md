@@ -16,9 +16,9 @@ npm test             # node --test
 
 ## Trying it on a real session without touching your main setup
 
-- Install the hooks into **one test project only**: `node dist/cli.js init --project` writes to that project's `.claude/settings.local.json`, not your user settings.
+- Install the hooks into **one test project only**: `node build/src/cli.js init --project` writes to that project's `.claude/settings.local.json`, not your user settings.
 - Use a small budget in the test project's config, so the stop happens in a few minutes.
-- `node dist/cli.js uninstall --project` removes it.
+- `node build/src/cli.js uninstall --project` removes it.
 
 ## Test data
 

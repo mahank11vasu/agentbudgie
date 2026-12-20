@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULTS } from "../src/config.js";
 import { cutMiddle, trimBash } from "../src/rules/bigoutput.js";
-import { afterCall, afterCompact, afterFailure, beforeCall, freshGuard, type Stat } from "../src/rules/guard.js";
+import { afterCall, afterCompact, afterFailure, beforeCall, callKey, freshGuard, type Stat } from "../src/rules/guard.js";
 
 const files: Record<string, { size: number; mtimeMs: number }> = {};
 const stat: Stat = (p) => files[p];
@@ -131,4 +131,10 @@ test("a big stderr keeps its own share", () => {
   assert.ok(t);
   assert.ok((t!.output.stderr as string).includes("E"));
   assert.ok((t!.output.stderr as string).length < 9000);
+});
+
+test("a repeated command with a new description each time is still the same call", () => {
+  assert.equal(callKey("Bash", { command: "npm test", description: "Run the tests" }),
+    callKey("Bash", { command: "npm test", description: "Run the tests again (attempt 3)" }));
+  assert.notEqual(callKey("Bash", { command: "npm test" }), callKey("Bash", { command: "npm test -- --watch" }));
 });

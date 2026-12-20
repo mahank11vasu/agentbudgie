@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withOurs, withoutOurs } from "../src/install.js";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { claudeInstalledBySettings, pluginHooks, settingsPath, withOurs, withoutOurs } from "../src/install.js";
 
 const userSettings = {
   model: "opus",
@@ -44,4 +47,18 @@ test("uninstall on settings that had nothing leaves nothing behind", () => {
 test("--no-statusline leaves the status line alone", () => {
   const { next } = withOurs(userSettings as any, false);
   assert.deepEqual(next.statusLine, userSettings.statusLine);
+});
+
+test("the plugin's hooks.json matches the code, and its hooks step aside where budgie init's run", () => {
+  assert.deepEqual(JSON.parse(readFileSync(join(process.cwd(), "hooks", "hooks.json"), "utf8")), pluginHooks());
+  const dir = mkdtempSync(join(tmpdir(), "budgie-plugin-"));
+  process.env.AGENTBUDGIE_HOME = join(dir, "home");
+  mkdirSync(process.env.AGENTBUDGIE_HOME, { recursive: true });
+  const proj = join(dir, "proj");
+  assert.equal(claudeInstalledBySettings(proj), false);  // nothing installed: the plugin works
+  writeFileSync(join(process.env.AGENTBUDGIE_HOME, "install.json"), JSON.stringify({ version: "x", settingsFiles: [settingsPath(proj)] }));
+  assert.equal(claudeInstalledBySettings(proj), true);   // this project has init's hooks
+  assert.equal(claudeInstalledBySettings(join(dir, "other")), false);
+  writeFileSync(join(process.env.AGENTBUDGIE_HOME, "install.json"), JSON.stringify({ version: "x", settingsFiles: [settingsPath(undefined)] }));
+  assert.equal(claudeInstalledBySettings(join(dir, "other")), true);  // the user's settings: everywhere
 });

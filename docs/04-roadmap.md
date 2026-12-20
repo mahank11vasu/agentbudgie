@@ -33,7 +33,7 @@ Docs, licence, folder layout.
 - At the start of the next new session in the project, offer the latest save point to the agent, once.
 - `budgie savepoint` writes one by hand.
 - **Done when:** a stopped session can be picked up in a new one without re-explaining the task.
-- **Result:** a real Claude Code session with a 3 tool call budget wrote two files and stopped before running the tests. A new session given only "carry on" read the save point, ran the tests (5 pass) and changed nothing that was already done.
+- **Result:** a test run in Claude Code with a 3 tool call budget wrote two files and stopped before running the tests. A new session given only "carry on" read the save point, ran the tests (5 pass) and changed nothing that was already done.
 
 ## Step 4: Report ✅
 
@@ -42,8 +42,8 @@ Docs, licence, folder layout.
 - Waste: unchanged re-reads, outputs over the cut size, stuck loops, repeat failures, and their share of all tool output. The most re-read files, the most read files, the biggest outputs, the biggest sessions.
 - What agentbudgie itself did, from its records, for sessions it guarded.
 - One pass over the files; `--json` for scripts.
-- **Done when:** on a week of our own sessions, the report shows where the waste was, and the numbers match the session files.
-- **Result:** a week of real sessions (47 files, 3.3 GB) reports in about 9 seconds. On 6 sessions with their subagents (42 files), an independent count gave the same input, output, cache write and cache read tokens and the same 13,044 tool calls, to the token.
+- **Done when:** on a week of sessions, the report shows where the waste was, and the numbers match the session files.
+- **Result:** a week of sessions reports in seconds, and an independent count of the same session files gave the same input, output, cache write and cache read tokens and the same number of tool calls, to the token.
 
 ## Step 5: Codex, Gemini CLI and Antigravity CLI
 
@@ -59,9 +59,11 @@ Docs, licence, folder layout.
 ## Step 6: Package and launch
 
 - npm package, Claude Code plugin, README with a demo GIF.
-- A week of real use on our own machine with no wrong stops.
+- A week of daily use with no wrong stops.
 - Go public only after we say yes (see [05](05-licence-and-launch.md)).
 - **Done when:** `npx agentbudgie init` works on a clean Mac, Linux and Windows machine.
+- **So far:** the npm package builds itself before packing; a smoke test runs the whole `npx` flow from the packed file (init, a hook call after the npx copy is gone, uninstall) and passes on Mac, and in CI on Linux and Windows with Node 18 and 22. The Claude Code plugin (`.claude-plugin/`, `hooks/hooks.json`) passes `claude plugin validate` and stopped a live test run cleanly with a save point; its marketplace entry points at the npm package, so it works once that's published. The demo GIF is in `docs/demo.gif` (`scripts/demo/` rebuilds it). The week of daily use has started.
+- **Found on the way:** Claude Code gives each Bash call a new free-text description, which made every repeat of a command look new, so the loop and repeat-failure rules never matched there (fixed: labels are ignored); tool calls refused together counted as several tries and could end a run outright (now one try per round, and a hard stop writes the save point); a stop that went on could write a second save point; an image read got a "big output" note.
 
 ## Later ideas (not planned)
 

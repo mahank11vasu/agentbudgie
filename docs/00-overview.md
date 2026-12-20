@@ -28,7 +28,7 @@ A small local tool that sits on the agent's shoulder through the agent's own hoo
 
 1. **Developers on Claude Code, Codex or Gemini CLI plans** who keep hitting their 5-hour or weekly limits.
 2. **People paying per token** who want a hard cap per task.
-3. **Us first.** We run it on our own daily sessions before anyone else sees it.
+3. **Daily use first.** It runs in daily use for a while before anyone else sees it.
 
 ## What v1 does
 
@@ -46,7 +46,7 @@ A small local tool that sits on the agent's shoulder through the agent's own hoo
 
 ## How we'll know it works
 
-- On our own sessions, a set budget stops the agent cleanly every time. Work isn't lost, and a save point is written.
+- In testing, a set budget stops the agent cleanly every time. Work isn't lost, and a save point is written.
 - Loop stop catches a real stuck loop within 4 repeats, with no false stops in a normal day of work.
 - Each hook adds under 100 ms to a tool call.
 - 5 outside developers use it for a week and keep it installed.

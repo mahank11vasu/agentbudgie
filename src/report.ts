@@ -333,7 +333,9 @@ export function formatReport(r: Report, label: string): string {
   const g = r.guarded;
   if (g) {
     out.push(`What agentbudgie did (${g.sessions} guarded session${g.sessions === 1 ? "" : "s"})`);
-    out.push(`  refused: ${g.loops} loops, ${g.failures} repeat failures, ${g.rereads} unchanged re-reads; cut ${g.trims} outputs (~${tok(g.trimmedChars)} tokens)`);
+    const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+    out.push(`  refused: ${n(g.loops, "loop", "loops")}, ${n(g.failures, "repeat failure", "repeat failures")}, ` +
+      `${n(g.rereads, "unchanged re-read", "unchanged re-reads")}; cut ${n(g.trims, "output", "outputs")} (~${tok(g.trimmedChars)} tokens)`);
     out.push(`  budget stops: ${g.stopped}, save points kept: ${g.savepoints}`);
   } else {
     out.push("agentbudgie wasn't guarding these sessions: the waste above is what it would have caught (`budgie init`).");

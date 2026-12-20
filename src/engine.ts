@@ -103,10 +103,12 @@ export function handle(session: Session, ev: Event, now = Date.now(), cfgIn?: Co
 }
 
 function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: number): Answer | undefined {
+  if (ev.kind !== "beforeTool") s.deniedRound = false;  // anything else ends a round of tool calls
   const ms = measures(s, cfg, now / 1000);
   const o = over(ms);
+  // keep the time of the first stop: a stop that goes on is the same stop (its save point stays current)
   const stop = () => {
-    s.stopped = { at: now, reason: o.map((m) => m.key).join(",") };
+    s.stopped = { at: s.stopped?.at ?? now, reason: o.map((m) => m.key).join(",") };
   };
 
   switch (ev.kind) {
@@ -124,7 +126,10 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
     case "beforeTool": {
       if (o.length) {
         stop();
-        s.denied = (s.denied ?? 0) + 1;
+        // tool calls asked for together (one model reply) count as one try: the agent only
+        // sees the refusals after the round
+        if (!s.deniedRound) s.denied = (s.denied ?? 0) + 1;
+        s.deniedRound = true;
         return { deny: stopForAgent(o) };
       }
       const why = ev.tool ? beforeCall(guardFor(s, ev.agentId), cfg, ev.tool, ev.input, fileStat) : undefined;
@@ -144,8 +149,10 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
         return { bash: t.output };
       }
       if (cfg.bigOutput.noteChars === null || g.noted.includes(ev.tool)) return undefined;
-      const size = JSON.stringify(ev.response ?? null).length;
-      if (size <= cfg.bigOutput.noteChars) return undefined;
+      const json = JSON.stringify(ev.response ?? null);
+      // an image comes as base64 but costs the agent far fewer tokens than its characters: no note
+      if (json.length <= cfg.bigOutput.noteChars || json.includes('"base64"')) return undefined;
+      const size = json.length;
       g.noted.push(ev.tool);
       return { context: bigNote(ev.tool, size) };
     }
@@ -169,7 +176,11 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
         stop();
         // Let the agent write its summary: tools are refused from here on. Only if it keeps
         // trying tools anyway is the loop stopped outright.
-        if ((s.denied ?? 0) >= HARD_STOP_AFTER_DENIALS) return { stopLoop: stopForAgent(o) };
+        if ((s.denied ?? 0) >= HARD_STOP_AFTER_DENIALS) {
+          // no turn end follows a hard stop: write the save point now, without the agent's summary
+          if (cfg.savePoints && savepointDue(s)) writeSavepoint(s, cfg, now);
+          return { stopLoop: stopForAgent(o) };
+        }
         if (s.warned.includes(100)) return undefined;
         s.warned.push(100);
         return { context: stopForAgent(o) };

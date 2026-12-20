@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { canonTool, lastReply, runAntigravityHook } from "../src/agents/antigravity.js";
 import { withOurs, withoutOurs } from "../src/install.js";
 import { loadState } from "../src/state.js";
@@ -31,9 +31,9 @@ const cmd = (line: string) => ({ id: `t-${line}`, name: "run_command", args: { C
 test("Antigravity tools map to the rules' names, with paths made absolute", () => {
   assert.deepEqual(canonTool("run_command", { CommandLine: "ls" }, "/p"), { tool: "Bash", input: { command: "ls" } });
   assert.deepEqual(canonTool("read_file", { Path: "src/a.ts", StartLine: 10, EndLine: 19 }, "/p"),
-    { tool: "Read", input: { file_path: "/p/src/a.ts", offset: 10, limit: 10 } });
+    { tool: "Read", input: { file_path: resolve("/p/src/a.ts"), offset: 10, limit: 10 } });
   assert.deepEqual(canonTool("edit_file", { Path: "/x/b.ts", Target: "a", Replacement: "b" }, "/p"),
-    { tool: "Edit", input: { file_path: "/x/b.ts", old_string: "a", new_string: "b" } });
+    { tool: "Edit", input: { file_path: resolve("/x/b.ts"), old_string: "a", new_string: "b" } });
   assert.equal(canonTool("write_file", { Path: "b.ts", Content: "x" }, "/p").tool, "Write");
   assert.equal(canonTool("search_web", { query: "x" }, "/p").tool, "search_web");
 });
