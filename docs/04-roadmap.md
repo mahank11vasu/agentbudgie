@@ -6,13 +6,14 @@ Each step is one branch (`step-N-short-name`), built in small commits, and ends 
 
 Docs, licence, folder layout.
 
-## Step 1: Count and stop (Claude Code)
+## Step 1: Count and stop (Claude Code) ✅
 
 - `budgie init` adds the hooks to Claude Code's settings and shows the change first. `budgie uninstall` removes exactly that.
 - Read token use from the session file, only the new lines each time.
 - Budgets per session: tokens, turns, minutes. Defaults in the config.
-- A heads-up to the agent at 50% and 80%. At 100%, tool calls are refused with a one-line reason.
-- `budgie status` shows the current session's use and limits.
+- A heads-up to the agent at 50% and 80%. At 100%, tool calls are refused with a one-line reason, and the agent can still write its summary.
+- `budgie status` shows the current session's use and limits. `budgie extend` keeps going on purpose (moved here from Step 3: a stop needs a way out).
+- Optional status line: saves Claude Code's own cost and 5-hour / weekly limit %, and keeps the user's own status line.
 - **Done when:** in a real session with a small budget, the agent gets the heads-ups, is stopped at the limit, and nothing breaks when agentbudgie is broken or missing.
 
 ## Step 2: Loop and re-read stops
@@ -26,7 +27,6 @@ Docs, licence, folder layout.
 ## Step 3: Save points and extend
 
 - When a budget stops the session, write `.agentbudgie/savepoint-<time>.md` in the project: the task, files touched, commands run, and what the agent said was left.
-- `budgie extend 100k` (or `+20 turns`) to keep going on purpose.
 - At the start of the next session, offer the latest save point to the agent.
 - **Done when:** a stopped session can be picked up in a new one without re-explaining the task.
 
