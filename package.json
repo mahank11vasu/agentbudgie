@@ -1,0 +1,38 @@
+{
+  "name": "agentbudgie",
+  "version": "0.1.0",
+  "description": "A budgie on your coding agent's shoulder: stops loops, re-reads, huge outputs and runaway sessions before they burn your quota.",
+  "type": "module",
+  "bin": {
+    "agentbudgie": "build/src/cli.js",
+    "budgie": "build/src/cli.js"
+  },
+  "files": [
+    "build/src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test build/test/",
+    "clean": "rm -rf build"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "hooks",
+    "tokens",
+    "budget",
+    "ai-agents"
+  ],
+  "license": "MIT",
+  "author": "Mahank Vasu",
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^5.9.3"
+  }
+}
