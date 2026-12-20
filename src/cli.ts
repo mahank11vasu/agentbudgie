@@ -15,9 +15,9 @@ import { emptyResult, recentSessionFiles, replayFile } from "./replay.js";
 
 const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
 
-  budgie init [--project DIR] [--yes] [--dry-run] [--no-statusline]
+  budgie init [--project [DIR]] [--yes] [--dry-run] [--no-statusline]
         add agentbudgie's hooks to Claude Code (your user settings, or one project's)
-  budgie uninstall [--project DIR] [--yes]
+  budgie uninstall [--project [DIR]] [--yes]
         remove exactly what init added
   budgie status [--session ID]
         this session's use against its limits
@@ -39,6 +39,14 @@ function version(): string {
 
 function flag(args: string[], name: string): boolean {
   return args.includes(`--${name}`);
+}
+
+/** --project DIR, or a bare --project for the current folder. */
+function projectOption(args: string[]): string | undefined {
+  const i = args.indexOf("--project");
+  if (i < 0) return undefined;
+  const dir = args[i + 1];
+  return dir === undefined || dir.startsWith("--") ? process.cwd() : dir;
 }
 
 function option(args: string[], name: string): string | undefined {
@@ -72,7 +80,7 @@ function showPlan(p: Plan, verb: string): void {
 }
 
 async function init(args: string[]): Promise<void> {
-  const plan = planInit(option(args, "project"), !flag(args, "no-statusline"));
+  const plan = planInit(projectOption(args), !flag(args, "no-statusline"));
   showPlan(plan, "Will update");
   if (flag(args, "dry-run")) return;
   if (!flag(args, "yes") && !(await confirm("\nApply this change? A backup of the file is kept."))) {
@@ -84,7 +92,7 @@ async function init(args: string[]): Promise<void> {
 }
 
 async function uninstall(args: string[]): Promise<void> {
-  const plan = planUninstall(option(args, "project"));
+  const plan = planUninstall(projectOption(args));
   showPlan(plan, "Will update");
   if (!flag(args, "yes") && !(await confirm("\nRemove agentbudgie from this file? A backup is kept."))) {
     console.log("Nothing changed.");
