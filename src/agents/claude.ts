@@ -1,12 +1,18 @@
 // Claude Code: turn a hook's input into agentbudgie's answer.
 // Docs: https://code.claude.com/docs/en/hooks (hook input/output), .../statusline (status line input).
-import { loadConfig } from "../config.js";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { home, loadConfig } from "../config.js";
+import { bigNote, trimBash, type BashOutput } from "../rules/bigoutput.js";
 import { dueWarning, measures, over, stopForAgent, stopForUser, warningForAgent } from "../rules/budget.js";
-import { updateState, type SessionState, type Snapshot } from "../state.js";
+import { afterCall, afterCompact, afterFailure, beforeCall, freshGuard, type GuardState, type Stat } from "../rules/guard.js";
+import { safeId, updateState, type SessionState, type Snapshot } from "../state.js";
 import { fileUsage, readNewUsage } from "../usage.js";
 
 export const AGENT = "claude";
 const HARD_STOP_AFTER_DENIALS = 3;
+// Claude Code saves Bash output over about 30,000 characters to a file and shows a short preview itself
+export const CLAUDE_OUTPUT_LIMIT = 30_000;
 
 export interface HookInput {
   session_id?: string;
@@ -16,6 +22,49 @@ export interface HookInput {
   tool_name?: string;
   agent_id?: string;               // set when the hook runs inside a subagent
   agent_transcript_path?: string;  // SubagentStop: the subagent's own session file
+  tool_input?: unknown;
+  tool_response?: unknown;
+  tool_use_id?: string;
+  error?: string;                  // PostToolUseFailure
+  is_interrupt?: boolean;
+  scratchpad_dir?: string;         // the session's temp folder (Claude Code 2.1.257+)
+}
+
+const MAX_GUARDS = 50;
+
+const fileStat: Stat = (path) => {
+  try {
+    const st = statSync(path);
+    return { size: st.size, mtimeMs: st.mtimeMs };
+  } catch {
+    return undefined;
+  }
+};
+
+function guardFor(s: SessionState, agentId: string | undefined): GuardState {
+  const g = (s.guards ??= {});
+  const k = agentId || "main";
+  if (!g[k]) {
+    g[k] = freshGuard();
+    const keys = Object.keys(g);
+    for (const old of keys.slice(0, Math.max(0, keys.length - MAX_GUARDS))) if (old !== "main") delete g[old];
+  }
+  return g[k];
+}
+
+/** Save a full output where the agent can read it: the session's temp folder, else ~/.agentbudgie/outputs. */
+function saver(input: HookInput): (full: string) => string | undefined {
+  return (full) => {
+    try {
+      const dir = input.scratchpad_dir || join(home(), "outputs", safeId(input.session_id ?? "unknown"));
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `agentbudgie-output-${safeId(input.tool_use_id ?? String(Date.now()))}.txt`);
+      writeFileSync(file, full);
+      return file;
+    } catch {
+      return undefined;
+    }
+  };
 }
 
 export type HookOutput = Record<string, unknown> | undefined;
@@ -58,7 +107,45 @@ export function runHook(input: HookInput, now = Date.now()): HookOutput {
           out = { hookSpecificOutput: { hookEventName: event, permissionDecision: "deny", permissionDecisionReason: stopForAgent(o) } };
           return;
         }
+        if (input.tool_name) {
+          const why = beforeCall(guardFor(s, input.agent_id), cfg, input.tool_name, input.tool_input, fileStat);
+          if (why) {
+            out = { hookSpecificOutput: { hookEventName: event, permissionDecision: "deny", permissionDecisionReason: why } };
+            return;
+          }
+        }
         if (!input.agent_id) s.steps++;  // a subagent's steps are its own; its tokens count when it ends
+        return;
+      }
+      case "PostToolUse": {
+        if (!input.tool_name) return;
+        const g = guardFor(s, input.agent_id);
+        afterCall(g, input.tool_name, input.tool_input, input.tool_response, fileStat, s.steps);
+        const resp = input.tool_response;
+        if (input.tool_name === "Bash" && resp && typeof resp === "object") {
+          const t = trimBash(resp as BashOutput, cfg, saver(input), CLAUDE_OUTPUT_LIMIT);
+          if (t) {
+            g.caught.trims++;
+            g.caught.trimmedChars += t.cutChars;
+            out = { hookSpecificOutput: { hookEventName: event, updatedToolOutput: t.output } };
+          }
+          return;
+        }
+        const size = cfg.bigOutput.noteChars === null ? 0 : JSON.stringify(resp ?? null).length;
+        if (cfg.bigOutput.noteChars !== null && size > cfg.bigOutput.noteChars && !g.noted.includes(input.tool_name)) {
+          g.noted.push(input.tool_name);
+          out = context(event, bigNote(input.tool_name, size));
+        }
+        return;
+      }
+      case "PostToolUseFailure": {
+        if (input.tool_name && !input.is_interrupt) {
+          afterFailure(guardFor(s, input.agent_id), input.tool_name, input.tool_input, input.error ?? "");
+        }
+        return;
+      }
+      case "PostCompact": {
+        for (const g of Object.values(s.guards ?? {})) afterCompact(g);
         return;
       }
       case "SubagentStop": {

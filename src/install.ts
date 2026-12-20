@@ -12,7 +12,10 @@ const EVENTS: { event: string; matcher?: string }[] = [
   { event: "SessionStart" },
   { event: "UserPromptSubmit" },
   { event: "PreToolUse", matcher: "*" },
+  { event: "PostToolUse", matcher: "*" },
+  { event: "PostToolUseFailure", matcher: "*" },
   { event: "PostToolBatch" },
+  { event: "PostCompact" },
   { event: "SubagentStop" },
 ];
 const TIMEOUT_S = 10;

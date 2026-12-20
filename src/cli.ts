@@ -11,17 +11,20 @@ import { applyInit, applyUninstall, planInit, planUninstall, type Plan } from ".
 import { exampleExtend, fmt, measures, over } from "./rules/budget.js";
 import { latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
 import { readNewUsage } from "./usage.js";
+import { emptyResult, recentSessionFiles, replayFile } from "./replay.js";
 
 const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
 
-  budgie init [--project DIR] [--yes] [--dry-run] [--no-statusline]
+  budgie init [--project [DIR]] [--yes] [--dry-run] [--no-statusline]
         add agentbudgie's hooks to Claude Code (your user settings, or one project's)
-  budgie uninstall [--project DIR] [--yes]
+  budgie uninstall [--project [DIR]] [--yes]
         remove exactly what init added
   budgie status [--session ID]
         this session's use against its limits
   budgie extend AMOUNT [--session ID]
         keep going on purpose: 200k | 1.5M (tokens), 20 steps, 10 prompts, 30m, $2
+  budgie replay [FILES...] [--days N] [--examples N] [--only loop|failure|reread] [--json]
+        play recorded Claude Code sessions through the loop, re-read and big output rules
 
 Config: ~/.agentbudgie/config.json, and .agentbudgie.json in a project (see the README).`;
 
@@ -36,6 +39,14 @@ function version(): string {
 
 function flag(args: string[], name: string): boolean {
   return args.includes(`--${name}`);
+}
+
+/** --project DIR, or a bare --project for the current folder. */
+function projectOption(args: string[]): string | undefined {
+  const i = args.indexOf("--project");
+  if (i < 0) return undefined;
+  const dir = args[i + 1];
+  return dir === undefined || dir.startsWith("--") ? process.cwd() : dir;
 }
 
 function option(args: string[], name: string): string | undefined {
@@ -69,7 +80,7 @@ function showPlan(p: Plan, verb: string): void {
 }
 
 async function init(args: string[]): Promise<void> {
-  const plan = planInit(option(args, "project"), !flag(args, "no-statusline"));
+  const plan = planInit(projectOption(args), !flag(args, "no-statusline"));
   showPlan(plan, "Will update");
   if (flag(args, "dry-run")) return;
   if (!flag(args, "yes") && !(await confirm("\nApply this change? A backup of the file is kept."))) {
@@ -81,7 +92,7 @@ async function init(args: string[]): Promise<void> {
 }
 
 async function uninstall(args: string[]): Promise<void> {
-  const plan = planUninstall(option(args, "project"));
+  const plan = planUninstall(projectOption(args));
   showPlan(plan, "Will update");
   if (!flag(args, "yes") && !(await confirm("\nRemove agentbudgie from this file? A backup is kept."))) {
     console.log("Nothing changed.");
@@ -156,6 +167,41 @@ function extend(args: string[]): void {
   if (still.length) console.log(`Still over: ${still.map((m) => m.text).join("; ")}`);
 }
 
+async function replay(args: string[]): Promise<void> {
+  const days = Number(option(args, "days") ?? 7);
+  const maxExamples = Number(option(args, "examples") ?? 10);
+  const only = option(args, "only") as "loop" | "failure" | "reread" | undefined;
+  const valued = new Set(["--days", "--examples", "--only"]);
+  const files = args.filter((a, i) => !a.startsWith("--") && !valued.has(args[i - 1] ?? ""));
+  const list = files.length ? files : recentSessionFiles(days);
+  const cfg = loadConfig();
+  const r = emptyResult();
+  for (const f of list) {
+    try {
+      await replayFile(f, cfg, r, maxExamples, only);
+    } catch (err) {
+      console.error(`skipped ${f}: ${(err as Error).message}`);
+    }
+  }
+  if (flag(args, "json")) {
+    console.log(JSON.stringify(r, null, 2));
+    return;
+  }
+  const tok = (chars: number) => fmt(Math.round(chars / 4));
+  console.log(`${r.files} session files, ${r.calls.toLocaleString("en")} tool calls${files.length ? "" : ` (last ${days} days)`}\n`);
+  console.log(`  loops refused        ${r.loops}`);
+  console.log(`  repeat failures      ${r.failures}`);
+  console.log(`  re-reads refused     ${r.rereads}   (~${tok(r.rereadChars)} tokens of repeated file content)`);
+  console.log(`  big outputs trimmed  ${r.trims}   (~${tok(r.trimmedChars)} tokens cut)`);
+  const refused = r.loops + r.failures + r.rereads;
+  if (r.calls) console.log(`\n  ${refused} of ${r.calls} calls would have been refused once (${((100 * refused) / r.calls).toFixed(2)}%)`);
+  if (r.examples.length) {
+    console.log("\nExamples:");
+    for (const e of r.examples) console.log(`  [${e.kind}] ${e.at?.slice(0, 16) ?? ""}  ${e.call}`);
+  }
+  console.log("\nAn estimate: see the note at the top of src/replay.ts.");
+}
+
 async function main(argv: string[]): Promise<void> {
   const [cmd, ...args] = argv;
   switch (cmd) {
@@ -165,6 +211,7 @@ async function main(argv: string[]): Promise<void> {
     case "uninstall": return uninstall(args);
     case "status": return status(args);
     case "extend": return extend(args);
+    case "replay": return replay(args);
     case "--version": case "-v": console.log(version()); return;
     default: console.log(HELP);
   }

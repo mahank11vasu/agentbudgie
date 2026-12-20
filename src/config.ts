@@ -18,6 +18,9 @@ export interface Budget {
 export interface Config {
   enabled: boolean;
   budget: Budget;
+  loops: { sameCall: number | null; sameFailure: number | null };
+  reReads: boolean;
+  bigOutput: { bashChars: number | null; headShare: number; noteChars: number | null };
   weights: { input: number; output: number; cacheWrite: number; cacheRead: number };
 }
 
@@ -33,6 +36,13 @@ export const DEFAULTS: Config = {
     weeklyPercent: null,
     warnAt: [50, 80],
   },
+  // refuse (once) the 4th identical call in a row with the same result, and the 4th try of a call
+  // that failed 3 times in a row
+  loops: { sameCall: 4, sameFailure: 3 },
+  reReads: true,
+  // Bash output over bashChars is cut to its start (headShare of the room) and end; other tools get a note
+  // (Claude Code itself cuts Bash output at about 30k; most of the waste is between 15k and 30k)
+  bigOutput: { bashChars: 15_000, headShare: 0.4, noteChars: 60_000 },
   // cache reads cost about a tenth of fresh input, so they count a tenth
   weights: { input: 1, output: 1, cacheWrite: 1, cacheRead: 0.1 },
 };
