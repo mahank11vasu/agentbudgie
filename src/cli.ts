@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+// budgie init | uninstall | status | extend | hook | statusline
+import { readFileSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseAmount } from "./amount.js";
+import { loadConfig } from "./config.js";
+import { hookMain, statusLineMain } from "./hook.js";
+import { applyInit, applyUninstall, planInit, planUninstall, type Plan } from "./install.js";
+import { exampleExtend, fmt, measures, over } from "./rules/budget.js";
+import { latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
+import { readNewUsage } from "./usage.js";
+
+const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
+
+  budgie init [--project DIR] [--yes] [--dry-run] [--no-statusline]
+        add agentbudgie's hooks to Claude Code (your user settings, or one project's)
+  budgie uninstall [--project DIR] [--yes]
+        remove exactly what init added
+  budgie status [--session ID]
+        this session's use against its limits
+  budgie extend AMOUNT [--session ID]
+        keep going on purpose: 200k | 1.5M (tokens), 20 steps, 10 prompts, 30m, $2
+
+Config: ~/.agentbudgie/config.json, and .agentbudgie.json in a project (see the README).`;
+
+function version(): string {
+  try {
+    const pkg = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json");
+    return (JSON.parse(readFileSync(pkg, "utf8")) as { version: string }).version;
+  } catch {
+    return "0.0.0";
+  }
+}
+
+function flag(args: string[], name: string): boolean {
+  return args.includes(`--${name}`);
+}
+
+function option(args: string[], name: string): string | undefined {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+}
+
+async function confirm(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY) return false;
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `)).trim());
+  } finally {
+    rl.close();
+  }
+}
+
+function showPlan(p: Plan, verb: string): void {
+  const before = JSON.stringify({ hooks: p.before.hooks ?? {}, statusLine: p.before.statusLine }, null, 2);
+  const after = JSON.stringify({ hooks: p.after.hooks ?? {}, statusLine: p.after.statusLine }, null, 2);
+  console.log(`${verb} ${p.path}\n`);
+  if (before === after) {
+    console.log("Nothing to change.");
+    return;
+  }
+  console.log("Hooks and status line after the change:\n");
+  console.log(after);
+  if (p.previousStatusLine?.command) {
+    console.log(`\nYour status line (${p.previousStatusLine.command}) keeps running; agentbudgie adds its part after it.`);
+  }
+}
+
+async function init(args: string[]): Promise<void> {
+  const plan = planInit(option(args, "project"), !flag(args, "no-statusline"));
+  showPlan(plan, "Will update");
+  if (flag(args, "dry-run")) return;
+  if (!flag(args, "yes") && !(await confirm("\nApply this change? A backup of the file is kept."))) {
+    console.log("Nothing changed.");
+    return;
+  }
+  applyInit(plan, version());
+  console.log("\nDone. New Claude Code sessions are guarded. Limits: `budgie status`; change them in ~/.agentbudgie/config.json.");
+}
+
+async function uninstall(args: string[]): Promise<void> {
+  const plan = planUninstall(option(args, "project"));
+  showPlan(plan, "Will update");
+  if (!flag(args, "yes") && !(await confirm("\nRemove agentbudgie from this file? A backup is kept."))) {
+    console.log("Nothing changed.");
+    return;
+  }
+  applyUninstall(plan);
+  console.log("Removed. Session records stay in ~/.agentbudgie/sessions (delete that folder if you like).");
+}
+
+function sessionArg(args: string[]): string | undefined {
+  const id = option(args, "session") ?? latestSessionId();
+  return id ? safeId(id) : undefined;
+}
+
+function bar(percent: number): string {
+  const n = Math.max(0, Math.min(20, Math.round(percent / 5)));
+  return "█".repeat(n) + "░".repeat(20 - n);
+}
+
+function status(args: string[]): void {
+  const id = sessionArg(args);
+  const found = id ? loadState(id) : undefined;
+  if (!id || !found) {
+    console.log("No sessions yet. Start a Claude Code session after `budgie init`.");
+    return;
+  }
+  // the session file is written a little after the hooks run: catch up before showing numbers
+  const s = updateState(id, found.agent, (st) => { readNewUsage(st, st.transcriptPath); }, Date.now(), false);
+  const cfg = loadConfig(s.cwd);
+  const ms = measures(s, cfg);
+  console.log(`Session ${s.id}${s.cwd ? `  (${s.cwd})` : ""}`);
+  console.log(`Last activity ${new Date(s.lastEventAt).toLocaleString()}\n`);
+  for (const m of ms) {
+    console.log(`  ${bar(m.percent)} ${String(Math.round(m.percent)).padStart(3)}%  ${m.text}`);
+  }
+  const t = s.tokens;
+  console.log(`\n  tokens: ${fmt(t.input)} in, ${fmt(t.output)} out, ${fmt(t.cacheWrite)} cache writes, ${fmt(t.cacheRead)} cache reads`);
+  if (s.snapshot?.contextPercent !== undefined) console.log(`  context window: ${Math.round(s.snapshot.contextPercent)}% full`);
+  const o = over(ms);
+  if (o.length) console.log(`\n  STOPPED: ${o.map((m) => m.text).join("; ")}. Continue with: budgie extend ${exampleExtend(o)}`);
+}
+
+function extend(args: string[]): void {
+  const words: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--session") { i++; continue; }
+    if (args[i].startsWith("--")) continue;
+    words.push(args[i]);
+  }
+  const add = parseAmount(words.join(" "));
+  if (!add) {
+    console.error("Say how much: 200k, 1.5M, 20 steps, 10 prompts, 30m, 2h or $2");
+    process.exitCode = 1;
+    return;
+  }
+  const id = sessionArg(args);
+  if (!id || !loadState(id)) {
+    console.error("No session found to extend.");
+    process.exitCode = 1;
+    return;
+  }
+  const s = updateState(id, "claude", (s) => {
+    for (const [k, v] of Object.entries(add) as [keyof Extra, number][]) s.extra[k] += v;
+    delete s.stopped;
+    s.denied = 0;
+    s.warned = [];  // fresh heads-ups for the new room
+  }, Date.now(), false);
+  const ms = measures(s, loadConfig(s.cwd));
+  const still = over(ms);
+  console.log(`Extended session ${s.id}.`);
+  for (const m of ms) console.log(`  ${String(Math.round(m.percent)).padStart(3)}%  ${m.text}`);
+  if (still.length) console.log(`Still over: ${still.map((m) => m.text).join("; ")}`);
+}
+
+async function main(argv: string[]): Promise<void> {
+  const [cmd, ...args] = argv;
+  switch (cmd) {
+    case "hook": return hookMain();
+    case "statusline": return statusLineMain();
+    case "init": return init(args);
+    case "uninstall": return uninstall(args);
+    case "status": return status(args);
+    case "extend": return extend(args);
+    case "--version": case "-v": console.log(version()); return;
+    default: console.log(HELP);
+  }
+}
+
+main(process.argv.slice(2)).catch((err: Error) => {
+  console.error(`agentbudgie: ${err.message}`);
+  process.exitCode = 1;
+});

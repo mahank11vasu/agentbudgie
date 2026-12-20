@@ -25,8 +25,9 @@ src/
 | `UserPromptSubmit` | The user sends a prompt | Counts a user turn. Adds a short budget note if over 50%. |
 | `PreToolUse` | Before each tool call | Budget, loop and re-read checks. Refuses the call if a limit is hit, with a one-line reason the agent sees. |
 | `PostToolUse` | After each tool call | Records the call and its result size. Trims an oversized Bash output (head and tail, the full output saved to a file). |
-| `PostToolBatch` | After a batch of tool calls | Updates token counts. At 100% of the budget, stops the loop before the next model call. |
-| `Stop` | The agent finishes its turn | Lets it stop. If the budget stopped it, writes the save point (Step 3). |
+| `PostToolBatch` | After a batch of tool calls | Updates token counts. Gives the heads-ups. At 100%, tells the agent once that tools are now refused, so it can write its summary. If it keeps trying tools (3 refusals), stops the loop outright. |
+| `SubagentStop` | A subagent finishes | Adds the subagent's tokens, read from its own session file, once. |
+| `Stop` | The agent finishes its turn | Step 3: writes the save point if the budget stopped it. |
 | status line | Every screen refresh | Optional. Saves Claude Code's own numbers (context, cost, 5-hour and weekly limit %) for the hooks to read. |
 
 What the agent sees when stopped: the refusal reason, for example:
@@ -40,11 +41,13 @@ We use two sources, in this order:
 1. **The status line snapshot (documented).** Claude Code sends its status line command a JSON message with the context size, the session's total input and output tokens, its cost, and on Pro, Max and Ultra plans the 5-hour and weekly limit used, as a percentage. `budgie init` can install a status line command that saves this to the session state, and then runs the user's own status line command if they had one, so their status line stays the same.
 2. **The session file (best effort).** Claude Code's session file records each reply's token use (`input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`). The docs say this format is internal and can change in any release, so we read it carefully: only new lines since the last read, each reply counted once (by message id), and missing fields are skipped, not fatal. If neither source works, budgets based on turns and minutes still work.
 
+**The session file trails the hooks.** Claude Code writes a reply's token numbers a moment after the hooks for that reply run, so the count is about one reply behind and catches up at the next hook. `budgie status` catches up before it shows anything. For a budget this doesn't matter: the stop comes one reply later at most.
+
 **Weighted tokens.** Cache reads are cheap. Counting them like fresh input would make budgets run out too early. The default budget counts `input + cache writes + output + 10% of cache reads`, close to how they're priced. This can be changed in the config.
 
 ## The rules
 
-**Budget.** Limits on weighted tokens, user turns, agent steps, minutes, estimated dollars, and the plan's 5-hour or weekly limit % (Claude Code status line only). Notes to the agent at 50% and 80%. At 100%, it is stopped.
+**Budget.** Limits on weighted tokens, user prompts, tool calls, active minutes (a gap over 5 minutes is a break, not work), the agent's own cost estimate, and the plan's 5-hour or weekly limit % (Claude Code status line only). Notes to the agent at 50% and 80%. At 100%: tool calls are refused with the reason, the agent is told once so it can write a short summary, and the user's next prompt is held back with how to continue (`budgie extend 200k`, `20 steps`, `30m`…). Plan limit stops can't be extended, only raised in the config or waited out.
 
 **Loop stop.** The same tool with the same input (compared by hash) N times in a row (default 4), or the same Bash command failing 3 times. The next call is refused with what's repeating and a suggestion. A different call resets the count.
 
@@ -60,24 +63,26 @@ We use two sources, in this order:
 
 Config, read in this order (later ones win): built-in defaults, `~/.agentbudgie/config.json`, `<project>/.agentbudgie.json`.
 
+Defaults (Step 1), chosen to stop runaway sessions without getting in the way of normal ones:
+
 ```json
 {
+  "enabled": true,
   "budget": {
-    "tokens": 400000,
-    "turns": 40,
-    "steps": 200,
-    "minutes": 90,
+    "tokens": 2000000,
+    "turns": null,
+    "steps": 400,
+    "minutes": 120,
     "usd": null,
-    "fiveHourPercent": 90,
+    "fiveHourPercent": 95,
     "weeklyPercent": null,
     "warnAt": [50, 80]
   },
-  "loops": { "sameCall": 4, "sameFailure": 3 },
-  "reReads": true,
-  "bigOutput": { "bashChars": 30000 },
-  "savePoints": true
+  "weights": { "input": 1, "output": 1, "cacheWrite": 1, "cacheRead": 0.1 }
 }
 ```
+
+The loop, re-read, big output and save point settings arrive with Steps 2 and 3.
 
 `null` means no limit. Every rule can be turned off.
 

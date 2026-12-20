@@ -1,0 +1,95 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runHook, runStatusLine } from "../src/agents/claude.js";
+import { loadState } from "../src/state.js";
+
+function setup(config: unknown): { dir: string; transcript: string } {
+  const dir = mkdtempSync(join(tmpdir(), "budgie-claude-"));
+  process.env.AGENTBUDGIE_HOME = join(dir, "home");
+  mkdirSync(join(dir, "home"), { recursive: true });
+  writeFileSync(join(dir, "home", "config.json"), JSON.stringify(config));
+  const transcript = join(dir, "session.jsonl");
+  writeFileSync(transcript, "");
+  return { dir, transcript };
+}
+
+function reply(id: string, output: number): string {
+  return JSON.stringify({ type: "assistant", message: { id, usage: { input_tokens: 0, output_tokens: output } } }) + "\n";
+}
+
+const NO_LIMITS = { tokens: null, turns: null, steps: null, minutes: null, usd: null, fiveHourPercent: null, weeklyPercent: null };
+
+test("tool calls are allowed under budget and refused at it, with a reason", () => {
+  const { dir, transcript } = setup({ budget: { ...NO_LIMITS, tokens: 1000 } });
+  const base = { session_id: "s1", transcript_path: transcript, cwd: dir };
+  assert.equal(runHook({ ...base, hook_event_name: "PreToolUse", tool_name: "Bash" }), undefined);
+  appendFileSync(transcript, reply("m1", 1200));
+  const out = runHook({ ...base, hook_event_name: "PreToolUse", tool_name: "Bash" }) as any;
+  assert.equal(out.hookSpecificOutput.permissionDecision, "deny");
+  assert.match(out.hookSpecificOutput.permissionDecisionReason, /1\.2k of 1k tokens/);
+  assert.equal(loadState("s1")?.steps, 1);
+});
+
+test("PostToolBatch: heads-up, then a wrap-up note at the limit, a hard stop only after repeated refusals", () => {
+  const { dir, transcript } = setup({ budget: { ...NO_LIMITS, tokens: 1000 } });
+  const base = { session_id: "s2", transcript_path: transcript, cwd: dir };
+  const batch = { ...base, hook_event_name: "PostToolBatch" };
+  appendFileSync(transcript, reply("m1", 850));
+  const warn = runHook(batch) as any;
+  assert.match(warn.hookSpecificOutput.additionalContext, /heads-up at 80%/);
+  assert.equal(runHook(batch), undefined);  // same level is not repeated
+  appendFileSync(transcript, reply("m2", 200));
+  const note = runHook(batch) as any;
+  assert.match(note.hookSpecificOutput.additionalContext, /used up/);  // the agent may still answer
+  assert.ok(loadState("s2")?.stopped);
+  for (let i = 0; i < 3; i++) runHook({ ...base, hook_event_name: "PreToolUse" });  // it keeps trying tools
+  const stop = runHook(batch) as any;
+  assert.equal(stop.decision, "block");
+});
+
+test("a prompt over the turn limit is held back for the user", () => {
+  const { dir, transcript } = setup({ budget: { ...NO_LIMITS, turns: 2 } });
+  const base = { session_id: "s3", transcript_path: transcript, cwd: dir, hook_event_name: "UserPromptSubmit" };
+  runHook(base);
+  runHook(base);
+  const out = runHook(base) as any;
+  assert.equal(out.decision, "block");
+  assert.match(out.reason, /2 of 2 prompts/);
+  assert.equal(loadState("s3")?.turns, 2);
+});
+
+test("a finished subagent's tokens are added once", () => {
+  const { dir, transcript } = setup({ budget: { ...NO_LIMITS, tokens: 1_000_000 } });
+  const sub = join(dir, "agent.jsonl");
+  writeFileSync(sub, reply("a1", 300) + reply("a2", 200));
+  const input = { session_id: "s4", transcript_path: transcript, cwd: dir, hook_event_name: "SubagentStop",
+    agent_id: "ag1", agent_transcript_path: sub };
+  runHook(input);
+  runHook(input);
+  assert.equal(loadState("s4")?.tokens.output, 500);
+});
+
+test("project config can switch agentbudgie off", () => {
+  const { dir, transcript } = setup({ budget: { ...NO_LIMITS, steps: 0 } });
+  writeFileSync(join(dir, ".agentbudgie.json"), JSON.stringify({ enabled: false }));
+  assert.equal(runHook({ session_id: "s5", transcript_path: transcript, cwd: dir, hook_event_name: "PreToolUse" }), undefined);
+});
+
+test("odd input gets no answer", () => {
+  setup({});
+  assert.equal(runHook({}), undefined);
+  assert.equal(runHook({ session_id: "x" }), undefined);
+});
+
+test("status line saves the plan limit % and shows a short line", () => {
+  const { dir, transcript } = setup({ budget: { ...NO_LIMITS, fiveHourPercent: 90 } });
+  const line = runStatusLine({ session_id: "s6", transcript_path: transcript, cwd: dir,
+    rate_limits: { five_hour: { used_percentage: 42.4, resets_at: Date.now() / 1000 + 3600 } } });
+  assert.match(line, /5h 42%/);
+  assert.equal(loadState("s6")?.snapshot?.fiveHourPercent, 42.4);
+  const deny = runHook({ session_id: "s6", transcript_path: transcript, cwd: dir, hook_event_name: "PreToolUse" });
+  assert.equal(deny, undefined);  // 42% is under the 90% stop
+});
