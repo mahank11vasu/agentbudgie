@@ -5,8 +5,8 @@ import { createHash } from "node:crypto";
 import type { Config } from "../config.js";
 
 export interface GuardState {
-  last?: { key: string; out: string; run: number };    // identical successful calls in a row
-  fail?: { key: string; run: number; error: string };  // identical failed calls in a row
+  last?: { key: string; out: string; run: number; at: number };    // identical successful calls in a row
+  fail?: { key: string; run: number; error: string; at: number };  // identical failed calls in a row
   reads: Record<string, Read>;                          // by read key (path + range)
   deniedRead?: string;                                  // read refused once: let it through if asked again now
   noted: string[];                                      // tools already told about a big output
@@ -17,6 +17,9 @@ export interface Read { path: string; size: number; mtimeMs: number; step: numbe
 export type Stat = (path: string) => { size: number; mtimeMs: number } | undefined;
 
 const MAX_READS = 300;
+// A stuck loop repeats within seconds. The same call after a longer gap is polling or a scheduled
+// check, so the count starts again.
+export const LOOP_GAP_MS = 2 * 60_000;
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 export function freshGuard(): GuardState {
@@ -59,9 +62,12 @@ function ordinal(n: number): string {
 }
 
 /** Before a tool call: a reason to refuse it, or undefined to let it through. */
-export function beforeCall(g: GuardState, cfg: Config, tool: string, input: unknown, stat: Stat): string | undefined {
+export function beforeCall(g: GuardState, cfg: Config, tool: string, input: unknown, stat: Stat,
+                           now = Date.now()): string | undefined {
   const key = callKey(tool, input);
   const { sameCall, sameFailure } = cfg.loops;
+  if (g.last && now - g.last.at > LOOP_GAP_MS) g.last = undefined;
+  if (g.fail && now - g.fail.at > LOOP_GAP_MS) g.fail = undefined;
 
   if (sameCall !== null && g.last && g.last.key === key && g.last.run >= sameCall - 1) {
     const n = g.last.run + 1;
@@ -106,11 +112,13 @@ export function beforeCall(g: GuardState, cfg: Config, tool: string, input: unkn
 }
 
 /** After a successful tool call. */
-export function afterCall(g: GuardState, tool: string, input: unknown, response: unknown, stat: Stat, step: number): void {
+export function afterCall(g: GuardState, tool: string, input: unknown, response: unknown, stat: Stat, step: number,
+                          now = Date.now()): void {
   const key = callKey(tool, input);
   const out = hash(JSON.stringify(response ?? null));
-  if (g.last && g.last.key === key && g.last.out === out) g.last.run++;
-  else g.last = { key, out, run: 1 };
+  if (g.last && g.last.key === key && g.last.out === out && now - g.last.at <= LOOP_GAP_MS) g.last.run++;
+  else g.last = { key, out, run: 1, at: now };
+  g.last.at = now;
   g.fail = undefined;  // anything that worked breaks a run of failures
 
   const i = inputOf(input);
@@ -131,13 +139,14 @@ export function afterCall(g: GuardState, tool: string, input: unknown, response:
 }
 
 /** After a failed tool call (the tool ran and reported an error, e.g. a non-zero exit code). */
-export function afterFailure(g: GuardState, tool: string, input: unknown, error: string): void {
+export function afterFailure(g: GuardState, tool: string, input: unknown, error: string, now = Date.now()): void {
   const key = callKey(tool, input);
-  if (g.fail && g.fail.key === key) {
+  if (g.fail && g.fail.key === key && now - g.fail.at <= LOOP_GAP_MS) {
     g.fail.run++;
     g.fail.error = error;
+    g.fail.at = now;
   } else {
-    g.fail = { key, run: 1, error };
+    g.fail = { key, run: 1, error, at: now };
   }
   g.last = undefined;
 }

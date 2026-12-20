@@ -21,6 +21,15 @@ test("the 4th identical call with the same result is refused once, then allowed"
   assert.equal(g.caught.loops, 1);
 });
 
+test("the same call minutes apart is polling, not a loop", () => {
+  const g = freshGuard();
+  for (let i = 0; i < 6; i++) {
+    const t = i * 5 * 60_000;
+    assert.equal(beforeCall(g, cfg, "Bash", bash("gh run view 1"), stat, t), undefined);
+    afterCall(g, "Bash", bash("gh run view 1"), { stdout: "in progress" }, stat, i, t);
+  }
+});
+
 test("the same call with a changing result is not a loop", () => {
   const g = freshGuard();
   for (let i = 0; i < 6; i++) {
@@ -114,6 +123,7 @@ test("big Bash output is trimmed and saved; small output and images are left alo
   assert.equal(t!.output.interrupted, false);
   assert.equal(trimBash({ stdout: "small", stderr: "" }, cfg, () => "x"), undefined);
   assert.equal(trimBash({ stdout: big, isImage: true }, cfg, () => "x"), undefined);
+  assert.equal(trimBash({ stdout: big, stderr: "" }, cfg, () => "x", 30_000), undefined);  // the agent handles it
 });
 
 test("a big stderr keeps its own share", () => {
