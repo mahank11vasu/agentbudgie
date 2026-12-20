@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// budgie init | uninstall | status | extend | hook | statusline
+// budgie init | uninstall | status | extend | savepoint | replay | hook | statusline
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { dirname, join } from "node:path";
@@ -12,6 +12,7 @@ import { exampleExtend, fmt, measures, over } from "./rules/budget.js";
 import { latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
 import { readNewUsage } from "./usage.js";
 import { emptyResult, recentSessionFiles, replayFile } from "./replay.js";
+import { writeSavepoint } from "./savepoint.js";
 
 const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
 
@@ -23,6 +24,8 @@ const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
         this session's use against its limits
   budgie extend AMOUNT [--session ID]
         keep going on purpose: 200k | 1.5M (tokens), 20 steps, 10 prompts, 30m, $2
+  budgie savepoint [--session ID]
+        write a save point for a session now (one is written by itself when a budget stops it)
   budgie replay [FILES...] [--days N] [--examples N] [--only loop|failure|reread] [--json]
         play recorded Claude Code sessions through the loop, re-read and big output rules
 
@@ -167,6 +170,27 @@ function extend(args: string[]): void {
   if (still.length) console.log(`Still over: ${still.map((m) => m.text).join("; ")}`);
 }
 
+function savepoint(args: string[]): void {
+  const id = sessionArg(args);
+  const found = id ? loadState(id) : undefined;
+  if (!id || !found) {
+    console.error("No session found.");
+    process.exitCode = 1;
+    return;
+  }
+  let file: string | undefined;
+  updateState(id, found.agent, (s) => {
+    readNewUsage(s, s.transcriptPath);
+    file = writeSavepoint(s, loadConfig(s.projectDir ?? s.cwd), Date.now(), "written by hand");
+  }, Date.now(), false);
+  if (!file) {
+    console.error("Couldn't write the save point (the session's folder is unknown or not writable).");
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`Save point written: ${file}`);
+}
+
 async function replay(args: string[]): Promise<void> {
   const days = Number(option(args, "days") ?? 7);
   const maxExamples = Number(option(args, "examples") ?? 10);
@@ -211,6 +235,7 @@ async function main(argv: string[]): Promise<void> {
     case "uninstall": return uninstall(args);
     case "status": return status(args);
     case "extend": return extend(args);
+    case "savepoint": return savepoint(args);
     case "replay": return replay(args);
     case "--version": case "-v": console.log(version()); return;
     default: console.log(HELP);
