@@ -44,6 +44,11 @@ A small local tool that sits on the agent's shoulder through the agent's own hoo
 - Change which model the agent uses.
 - Guess a plan's limits. On Claude Code (Pro, Max, Ultra), Claude Code itself reports how much of the 5-hour and weekly limit is used, and we use that. For other agents we count the session's own tokens only.
 
+## After v1
+
+- **Secrets guard (Step 7).** Stop the agent reading secret files, redact keys in tool output, and refuse commits that contain one. Same hooks, same install. See [04](04-roadmap.md).
+- **Vitals** is a separate tool, planned next. It watches the quality of agent sessions, not their cost. See [07](07-vitals-plan.md).
+
 ## How we'll know it works
 
 - In testing, a set budget stops the agent cleanly every time. Work isn't lost, and a save point is written.
