@@ -47,9 +47,13 @@ Docs, licence, folder layout.
 
 ## Step 5: Codex and Gemini CLI
 
-- The same rules through Codex hooks (`hooks.json`) and Gemini CLI hooks (`settings.json`).
-- One rule engine, small adapters per agent.
+- One rule engine (`src/engine.ts`), small adapters per agent (`src/agents/`). ✅
+- Codex through its hooks (`hooks.json`): `budgie init --agent codex`. ✅
+- Gemini CLI through its hooks (`settings.json`): `budgie init --agent gemini`. ✅ (tests only, see below)
 - **Done when:** the Step 1 to 3 checks pass on both.
+- **Result, Codex (0.179.0, live):** a 3 tool call budget stopped the task cleanly, the agent wrote what was left, and a save point was written; a new session given only "carry on" finished the task from it; the 4th identical failing call was refused and the 5th let through; a 19k-character output was cut and the agent still read the last line right; tokens and the plan's 5-hour and weekly limits were read from Codex's own file.
+- **Result, Gemini CLI (0.74.1):** Google stopped serving free and Google One accounts on Gemini CLI in June 2026, so it couldn't be run live with a personal account. The adapter is checked by tests built from its docs and source.
+- **Next:** Antigravity CLI, Google's replacement for free accounts. Its hooks differ (other event names, no token counts in hook input).
 
 ## Step 6: Package and launch
 

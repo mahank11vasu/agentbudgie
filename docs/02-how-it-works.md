@@ -2,13 +2,30 @@
 
 agentbudgie is a few small commands that the coding agent runs at fixed points: before a tool call, after a tool call, when the user sends a prompt, and when the agent stops. The agents call these points **hooks**. Each command reads a small JSON message, checks the rules, writes a small state file, and answers "carry on", "carry on, and here's a note", or "no, because…".
 
-Claude Code comes first (Steps 1 to 4). Codex and Gemini CLI follow in Step 5, using the same rules.
+Claude Code came first (Steps 1 to 4). Codex and Gemini CLI use the same rules (Step 5): `src/engine.ts` holds the rules, and each agent has a small adapter in `src/agents/` that turns its hook input into the engine's events and the engine's answers back into its own format.
+
+## Other agents
+
+| | Claude Code | Codex | Gemini CLI |
+|---|---|---|---|
+| Install | `budgie init` | `budgie init --agent codex`, then trust the hooks in Codex's `/hooks` | `budgie init --agent gemini` |
+| Hooks file | `~/.claude/settings.json` | `~/.codex/hooks.json` | `~/.gemini/settings.json` |
+| Tokens from | the session file | the rollout file's running total | the chat file |
+| Plan limit % | status line | the rollout file | – |
+| Big output | rewritten in place | replaced with the cut text | replaced with the cut text |
+| Failed commands | reported as failures | not told apart (output only), so repeats are caught as loops | reported as failures |
+| Re-reads | Read tool | no Read tool (files are read with shell commands) | read_file |
+| End-of-batch checks | PostToolBatch | after each tool | after each tool |
+
+Gemini CLI stopped serving free and Google One accounts in June 2026 (it still works with a paid API key or a company licence), so its adapter is checked by tests built from its docs and source, not live. Google's replacement for free accounts is Antigravity CLI.
 
 ## The pieces
 
 ```
 src/
-  cli.ts            budgie init | uninstall | status | extend | report
+  cli.ts            budgie init | uninstall | status | extend | savepoint | report | replay
+  engine.ts         the rules, shared by every agent
+  agents/           one small adapter per agent: claude.ts, codex.ts, gemini.ts
   hook.ts           entry point for every hook call: read stdin, run rules, answer
   rules/            budget, loops, re-reads, big output, save point
   usage.ts          token counting (status line snapshot, then session file)
