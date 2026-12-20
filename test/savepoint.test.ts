@@ -48,7 +48,7 @@ test("a stopped session writes one save point, and the next new session is offer
   const text = readFileSync(join(proj, ".agentbudgie", files[0]), "utf8");
   assert.match(text, /Add a --verbose flag/);
   assert.match(text, /one test still fails in parse\(\)/);
-  assert.match(text, /- src\/cli\.ts/);
+  assert.match(text, /- src[\\/]cli\.ts/);
   assert.match(text, /FAILED `npm test`: Exit code 1/);
   assert.match(text, /2 of 2 tool calls/);
   assert.equal(readFileSync(join(proj, ".agentbudgie", ".gitignore"), "utf8").trim().split("\n").pop(), "*");

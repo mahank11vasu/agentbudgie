@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { canonTool, patchFiles, runCodexHook } from "../src/agents/codex.js";
 import { withOurs, withoutOurs } from "../src/install.js";
 import { loadState } from "../src/state.js";
@@ -31,10 +31,10 @@ function tokenCount(input: number, cached: number, output: number, fiveHour: num
 const PATCH = "*** Begin Patch\n*** Update File: src/a.ts\n@@\n-x\n+y\n*** Add File: /abs/b.ts\n+z\n*** End Patch";
 
 test("Codex: apply_patch is an edit of every file it names", () => {
-  assert.deepEqual(patchFiles(PATCH, "/p"), ["/p/src/a.ts", "/abs/b.ts"]);
+  assert.deepEqual(patchFiles(PATCH, "/p"), [resolve("/p/src/a.ts"), resolve("/abs/b.ts")]);
   const c = canonTool("apply_patch", { command: PATCH }, "/p");
   assert.equal(c.tool, "Edit");
-  assert.deepEqual((c.input as any).file_paths, ["/p/src/a.ts", "/abs/b.ts"]);
+  assert.deepEqual((c.input as any).file_paths, [resolve("/p/src/a.ts"), resolve("/abs/b.ts")]);
   assert.deepEqual(canonTool("Bash", { command: "ls" }, "/p"), { tool: "Bash", input: { command: "ls" } });
 });
 
@@ -80,8 +80,8 @@ test("Codex: tokens and plan limits from the rollout, a stop, a save point, a he
   const saved = readdirSync(join(proj, ".agentbudgie")).filter((n) => n.startsWith("savepoint-"));
   assert.equal(saved.length, 1);
   const text = readFileSync(join(proj, ".agentbudgie", saved[0]), "utf8");
-  assert.match(text, /- src\/a\.ts/);
-  assert.match(text, /- \/abs\/b\.ts/);
+  assert.match(text, /- src[\\/]a\.ts/);
+  assert.match(text, /- (?:[A-Z]:)?[\\/]abs[\\/]b\.ts/);
   assert.match(text, /route not wired yet/);
   const held = runCodexHook({ ...base, hook_event_name: "UserPromptSubmit", prompt: "go on" }) as any;
   assert.equal(held.decision, "block");

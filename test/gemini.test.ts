@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { canonTool, runGeminiHook } from "../src/agents/gemini.js";
 import { withOurs, withoutOurs } from "../src/install.js";
 import { loadState } from "../src/state.js";
@@ -29,7 +29,7 @@ function geminiReply(id: string, input: number, output: number, cached: number):
 
 test("Gemini tools map to the rules' names, with paths made absolute", () => {
   assert.deepEqual(canonTool("run_shell_command", { command: "ls" }, "/p"), { tool: "Bash", input: { command: "ls" } });
-  assert.deepEqual(canonTool("read_file", { file_path: "src/a.ts" }, "/p"), { tool: "Read", input: { file_path: "/p/src/a.ts", offset: undefined, limit: undefined } });
+  assert.deepEqual(canonTool("read_file", { file_path: "src/a.ts" }, "/p"), { tool: "Read", input: { file_path: resolve("/p/src/a.ts"), offset: undefined, limit: undefined } });
   assert.equal(canonTool("replace", { file_path: "/x/b.ts" }, "/p").tool, "Edit");
   assert.equal(canonTool("write_file", { file_path: "b.ts" }, "/p").tool, "Write");
   assert.equal(canonTool("glob", { pattern: "*" }, "/p").tool, "glob");
