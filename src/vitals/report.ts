@@ -196,7 +196,7 @@ export function groupName(agent: Agent, model: string): string {
 
 // ---- formatting ---------------------------------------------------------------------------------
 
-const UNITS: Record<SignalKey, (v: number) => string> = {
+export const UNITS: Record<SignalKey, (v: number) => string> = {
   readBeforeEdit: (v) => `${v.toFixed(1)} per edit`,
   blindEdits: (v) => `${(v * 100).toFixed(1)}% of edits`,
   giveUp: (v) => `${v.toFixed(2)} per 100 replies`,
@@ -209,17 +209,18 @@ const UNITS: Record<SignalKey, (v: number) => string> = {
   workPerPrompt: (v) => `${v.toFixed(1)} calls per prompt`,
 };
 
-const NUM: Record<SignalKey, (v: number) => string> = {
+export const NUM: Record<SignalKey, (v: number) => string> = {
   readBeforeEdit: (v) => v.toFixed(1), blindEdits: (v) => `${(v * 100).toFixed(1)}%`, giveUp: (v) => v.toFixed(2),
   doneWithoutProof: (v) => `${(v * 100).toFixed(0)}%`, interrupts: (v) => v.toFixed(2), corrections: (v) => v.toFixed(2),
   toolErrors: (v) => v.toFixed(1), loops: (v) => v.toFixed(2), editsUndone: (v) => `${(v * 100).toFixed(1)}%`,
   workPerPrompt: (v) => v.toFixed(1),
 };
 
-function verdict(r: SignalResult): string {
+/** The last column. `ids` false leaves session ids out (the card). */
+export function verdict(r: SignalResult, ids = true): string {
   switch (r.status) {
     case "context": return "for context";
-    case "normal": return r.oneSession ? `normal (one session stood out: ${r.oneSession.slice(0, 8)})` : "normal";
+    case "normal": return r.oneSession ? `normal (one session stood out${ids ? `: ${r.oneSession.slice(0, 8)}` : ""})` : "normal";
     case "not-enough": return `not enough data (${r.slices} session-days)`;
     default: {
       const dir = r.status === "higher" ? "▲ higher" : "▼ lower";
@@ -291,7 +292,7 @@ export function reportData(units: Unit[], days: number, baselineDays: number, un
   return { window: [wFrom, dayShift(until, -1)], baseline: [bFrom, dayShift(wFrom, -1)], groups };
 }
 
-function nice(day: string): string {
+export function nice(day: string): string {
   return new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 

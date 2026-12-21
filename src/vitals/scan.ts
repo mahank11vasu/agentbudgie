@@ -16,6 +16,9 @@ import type { Agent, SessionRecord } from "./record.js";
 
 export const READERS: Reader[] = [claudeReader, codexReader, geminiReader, antigravityReader];
 
+/** Canary runs work in folders named like this; they're left out of everything but the canary. */
+export const CANARY_PREFIX = "vitals-canary-";
+
 export interface ScanOptions {
   root?: string;        // where the logs are; the agent's own folder by default (one reader only)
   home?: string;        // where Vitals keeps its cache; ~/.vitals by default (or VITALS_HOME)
@@ -114,7 +117,7 @@ export function scan(opts: ScanOptions & { agents?: Agent[] } = {}): { records: 
     if (opts.agents && !opts.agents.includes(r.agent)) continue;
     const one = scanAgent(r, opts);
     byAgent[r.agent] = one.stats;
-    records.push(...one.records);
+    records.push(...one.records.filter((x) => !x.project.startsWith(CANARY_PREFIX)));
     for (const k of ["files", "bytes", "fromCache", "read", "readBytes", "unread"] as const) stats[k] += one.stats[k];
   }
   stats.ms = Date.now() - t0;

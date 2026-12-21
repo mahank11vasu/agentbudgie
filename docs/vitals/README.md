@@ -4,13 +4,15 @@ A local check-up for your coding agent. It reads the session logs your agents al
 
 No proxy, no account, no model calls. Nothing leaves your machine.
 
-**Status:** Step 4 in progress: it reads Claude Code, Codex, Gemini CLI and Antigravity CLI logs, works out ten signals (read before edit, give-up phrases, done without proof, corrections, loops, ...) and reports this week against your usual, per agent and model, with what changed at the same time. See [docs/04-roadmap.md](docs/04-roadmap.md).
+**Status:** Step 5 in progress: it reads Claude Code, Codex, Gemini CLI and Antigravity CLI logs, works out ten signals (read before edit, give-up phrases, done without proof, corrections, loops, ...) and reports this week against your usual, per agent and model, with what changed at the same time. `vitals card` turns that into a numbers-only card to paste into an issue, and an optional canary re-runs small tasks of your own. See [docs/04-roadmap.md](docs/04-roadmap.md).
 
 ```bash
 npm install && npm run build
 node build/src/cli.js report              # this week against the 28 days before
 node build/src/cli.js compare --effort high medium
 node build/src/cli.js compare --agent claude codex   # two agents side by side
+node build/src/cli.js card                # the report as a numbers-only Markdown card
+node build/src/cli.js card --version 2.1.329 2.1.336
 node build/src/cli.js sessions            # last 30 days, one line per session
 node build/src/cli.js sessions --signal read-before-edit   # the sessions behind one signal, worst first
 node build/src/cli.js sessions --days 7 --agent codex --all --json
