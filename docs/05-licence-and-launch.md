@@ -4,12 +4,12 @@
 
 MIT. Anyone can use, change and share it, including at work.
 
-## Private first
+## Going public
 
-The repo stays private while we build Steps 1 to 4. It goes public only when:
+The repo was private while Steps 1 to 7 were built. It goes public when:
 
 - it has run in daily use for at least a week with no wrong stops;
-- the README has a short demo (GIF or video) of a loop being stopped;
+- the README has a short demo of a loop being stopped and of a `.env` read with the values hidden;
 - we've said yes to going public.
 
 ## Where people will find it
@@ -17,7 +17,7 @@ The repo stays private while we build Steps 1 to 4. It goes public only when:
 - **npm:** `npx agentbudgie init`.
 - **Claude Code plugin:** the same hooks, packaged so people can install them from inside Claude Code.
 - **GitHub README:** the problem in one line, a demo GIF, install in one line, and a config example.
-- **Posts:** a short write-up with real numbers from a week of use ("budgie stopped 14 loops and 31 re-reads this week, about 22% of tokens saved"). Launch posts go out only after we say yes.
+- **Posts:** a short write-up with real numbers from a week of use, taken from `budgie report --days 7`. Launch posts go out only after we say yes.
 
 ## Who we're up against
 
