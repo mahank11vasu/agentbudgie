@@ -10,32 +10,34 @@ The repo stays private until the tool has had a week of daily use and a yes to g
 
 ## Name
 
-"Vitals" is a working name. Checked on npm (21 Dec 2026):
+"Vitals" is a working name. The command stays `vitals` whatever the package is called.
 
-| Name | npm |
-|---|---|
-| vitals | taken |
-| agent-vitals | taken (too close to agentvitals) |
-| agentvitals | free |
-| codevitals | free |
-| agentdrift | free |
-| driftwatch | free |
-| agentpulse | free (agent-pulse is taken) |
+Checked again on 21 Dec 2026, on npm and on GitHub:
 
-Decide before launch, after a fresh check of npm and GitHub. `agentvitals` and `codevitals` were still free on npm on 21 Dec 2026. The command stays `vitals` whatever the package is called.
+| Name | npm | GitHub | Fit |
+|---|---|---|---|
+| **sessionvitals** | free | no repos | says what it does: vitals from your session logs. **Recommended** |
+| agentekg | free | no repos | catchy, but "EKG" is less clear outside the US |
+| logvitals | free | 1 unrelated repo | clear, but "logs" sounds like server logs |
+| agentvitals | free | an `agentvitals` org already ships an agent "checkup" tool (84 stars), plus 4 other repos | too easy to confuse |
+| codevitals | free | Automattic's CodeVitals, plus 12 other repos | taken in practice |
+| agentpulse | free | 87 repos, one a command center for coding agents | crowded, overlapping |
+| agentdrift | free | 16 repos, several about AGENTS.md drift | means something else |
+| driftwatch | free | 91 repos | crowded |
+| agentcheckup | taken | | |
 
 ## Launch checklist
 
 Each step on a yes; nothing goes public before.
 
 1. **A week of daily use.** `vitals report` once a day on real history; note anything wrong or unclear.
-2. **The name.** A fresh check of npm and GitHub, then the package name in `package.json`, the README title and "(working name)" in the docs.
+2. **The name.** Recommended: `sessionvitals`. A last check of npm and GitHub on the day, then the package name in `package.json`, the README title and "(working name)" in the docs.
 3. **The package.** Remove `"private": true`; add `repository`, `homepage` and `bugs`, so the README's links to `docs/` work on npm.
 4. **The repo public.** The commits already use the GitHub no-reply email. Check the docs once more for anything private.
 5. **npm.** The account and login are done by hand, then `npm publish` for 0.1.0.
 6. **A clean machine.** `npx <name> report` on macOS, Linux and Windows (the CI smoke test does this from the packed tarball on all three; one real try after publishing).
 7. **The launch post.** A draft first; posted on a yes.
-8. **Links between tools.** Decide whether the overview keeps naming the sibling budget tool.
+8. **Links between tools.** Decided: the docs don't name the sibling budget tool before launch, so each repo stands on its own and neither name leaks early. Once both are public, a short "See also" line in each README can link them.
 
 ## Who else is in this space
 

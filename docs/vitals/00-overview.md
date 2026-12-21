@@ -33,7 +33,7 @@ A small local tool that reads those logs, measures a handful of plain signals fo
 
 ## What v1 does not do
 
-- Stop or change anything the agent does (that's agentbudgie's job).
+- Stop or change anything the agent does. It only reads logs.
 - Send anything anywhere, or compare you with other people.
 - Judge answers with a model, or run anything that costs tokens on its own. (The optional canary re-runs a few small tasks of your own, and only when you ask with `--yes`.)
 - Track cost. Cost appears only as context next to quality signals.
