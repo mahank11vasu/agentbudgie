@@ -65,6 +65,25 @@ Docs, licence, folder layout.
 - **So far:** the npm package builds itself before packing; a smoke test runs the whole `npx` flow from the packed file (init, a hook call after the npx copy is gone, uninstall) and passes on Mac, and in CI on Linux and Windows with Node 18 and 22. The Claude Code plugin (`.claude-plugin/`, `hooks/hooks.json`) passes `claude plugin validate` and stopped a live test run cleanly with a save point; its marketplace entry points at the npm package, so it works once that's published. The demo GIF is in `docs/demo.gif` (`scripts/demo/` rebuilds it). The week of daily use has started.
 - **Found on the way:** Claude Code gives each Bash call a new free-text description, which made every repeat of a command look new, so the loop and repeat-failure rules never matched there (fixed: labels are ignored); tool calls refused together counted as several tries and could end a run outright (now one try per round, and a hard stop writes the save point); a stop that went on could write a second save point; an image read got a "big output" note.
 
+## Step 7: Secrets guard (planned, not started)
+
+Coding agents read `.env` files, print keys into tool output and sometimes commit them. Rules written in a prompt don't hold. It goes inside agentbudgie because the hooks, adapters and install are already there; a second tool would mean a second set of hooks in every agent.
+
+- **Block secret file reads.** `.env*`, key files (`*.pem`, `id_rsa`, `*.p12`), cloud credential files and the like, by path pattern. The same check covers the shell ways around it: `cat`, `head`, `grep -r`, `cp`/`mv` to a new name, `printenv`, `env`, `set`, `echo $VAR`. A list of allowed files (`.env.example`) avoids false stops.
+- **Redact secrets in tool output.** Known key formats are replaced with `[secret: name]` before the agent sees them:
+  - Claude Code: `updatedToolOutput` on PostToolUse.
+  - Antigravity CLI: `overwriteResult` on PostToolUse.
+  - Gemini CLI: whatever its after-tool hook allows (to check).
+  - Codex: no output rewrite, so only by refusing the call or wrapping the command. The docs say so.
+- **Exact-value redaction.** Values of the secret-looking variables in the current environment and in the project's `.env` files are matched exactly, so a key with no known format is still caught. Values are kept only as hashes in memory, never written to disk.
+- **Guard commands and commits.** Refuse a command that puts a secret on the command line (`curl -H "Authorization: Bearer sk-..."`, `export KEY=...`), and a `git commit` / `git push` whose staged diff contains one.
+- **Fail closed.** If the secrets check itself errors, the call is refused with a clear note, not let through. Budgets keep failing open, as now.
+- **Rules.** Key formats adapted from gitleaks (MIT), listed in a NOTICES file. Nothing from AGPL or non-OSI licensed scanners. No entropy-only matching on hex or base64 strings: it stops on hashes, commit ids and lockfiles.
+- **`budgie doctor`.** Shows, per agent, which protections are enforced, which only warn and which aren't possible on that agent. No overclaiming in the README either.
+- **A public bypass corpus.** A test file of ways an agent could get around the guard (shell tricks, encodings, renames, subshells, scripts). Each one is either caught or listed as a known gap.
+- **Config.** On by default once released, with `secrets: false` to turn it off, plus extra paths and patterns.
+- **Done when:** the bypass corpus passes on all four agents (or each gap is written down), there are no false stops in a week of daily use, and `doctor` output matches what the tests show.
+
 ## Later ideas (not planned)
 
 - A single binary for machines without Node.
