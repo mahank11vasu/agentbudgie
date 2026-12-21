@@ -86,6 +86,16 @@ One branch per step; each step merges only after review.
 - Optional canary: re-run 5 to 10 of your own past small tasks on demand, to confirm a flag. Off by default, because it costs tokens.
 - **Done when:** the card has no prompt, code, path or project name in it (checked by a test), and the canary is clearly opt-in.
 
+**So far:**
+- `vitals card`, for the report or any comparison, as Markdown or JSON. On this machine's history it shows one card group per agent and model, with the CLI versions and effort levels behind each.
+- The test: a month of made-up sessions full of private-looking project names, paths, prompts, code, replies and session ids; none reach any of five forms of the card. A model name that is really a path shows as "other".
+- `vitals canary add / run / list / remove`. `run` does nothing without `--yes` and says what it would run and that it uses tokens. Tested with a fake agent only: no real agent was run.
+- 3 more tests (39 in all).
+
+**Found on the way:**
+- **The report names the session that stood out by its id;** the card says "one session stood out" without it.
+- **A canary session would land in the normal history** and count as real work, so canary runs use folders named `vitals-canary-*` and those sessions are left out of everything but the canary.
+
 ## Step 6: Package and launch
 
 - npm package, README with a sample report, a week of daily use.
