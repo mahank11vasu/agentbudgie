@@ -6,9 +6,9 @@ agentbudgie stops waste **while it happens** in Claude Code, Codex, Gemini CLI a
 
 ![agentbudgie refusing a test run that failed three times in a row](docs/demo.gif)
 
-**Status:** Steps 1 to 5 built, for Claude Code, Codex and Antigravity CLI (Gemini CLI too, checked by tests): budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut, save points so a stopped task carries on in a new session, and a report of where the tokens went. The secrets guard (Step 7) is built and in testing. Not published yet. See [docs/04-roadmap.md](docs/04-roadmap.md).
+**Status:** 0.1.0, the first release. Budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut, save points so a stopped task carries on in a new session, a report of where the tokens went, and the secrets guard. Checked live in Claude Code, Codex and Antigravity CLI; Gemini CLI is checked by tests. See [docs/04-roadmap.md](docs/04-roadmap.md).
 
-## Install (once published)
+## Install
 
 ```bash
 npx agentbudgie init                      # Claude Code: hooks and status line in ~/.claude/settings.json
@@ -43,6 +43,8 @@ What the agent says when it hits a budget (a test run in Claude Code, budget of 
 > I read f1.txt and f2.txt, but I haven't read f3.txt, f4.txt or f5.txt. The session's tool-call budget (2 of 2) is used up, so further tool calls are paused until you raise it.
 
 A save point is written in the project (`.agentbudgie/`, git-ignored), and the next new session is offered it: "carry on" is enough.
+
+![agentbudgie hiding the secret values in a .env the agent reads](docs/demo-secrets.gif)
 
 What the agent sees when it reads a `.env` (a test run in Claude Code, fake keys):
 

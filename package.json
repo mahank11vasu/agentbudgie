@@ -36,6 +36,14 @@
   ],
   "license": "MIT",
   "author": "Mahank Vasu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mahank11vasu/agentbudgie.git"
+  },
+  "homepage": "https://github.com/mahank11vasu/agentbudgie#readme",
+  "bugs": {
+    "url": "https://github.com/mahank11vasu/agentbudgie/issues"
+  },
   "devDependencies": {
     "@types/node": "^20.19.43",
     "typescript": "^5.9.3"
