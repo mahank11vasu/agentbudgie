@@ -7,7 +7,7 @@
 // - there's no "after a batch of tool calls" event, so the end-of-batch checks run after each tool;
 // - BeforeAgent's `continue: false` holds the prompt back and keeps it in history.
 import { resolve } from "node:path";
-import { handle, handleThenBatch, type Answer, type Event } from "../engine.js";
+import { handle, handleThenBatch, replacedText, type Answer, type Event } from "../engine.js";
 import type { SessionState } from "../state.js";
 import { geminiUsage, readNewUsage } from "../usage.js";
 
@@ -86,7 +86,8 @@ function toOutput(event: string, a: Answer | undefined): GeminiOutput {
   if (a.stopLoop) Object.assign(out, { continue: false, stopReason: a.stopLoop });
   if (a.deny) Object.assign(out, { decision: "deny", reason: a.deny });
   // the only way to change what the agent sees of a result: replace it with text
-  if (a.bash) Object.assign(out, { decision: "deny", reason: `(agentbudgie shortened this output; the command did run)\n${a.bash.stdout ?? ""}` });
+  const text = replacedText(a);
+  if (text !== undefined) Object.assign(out, { decision: "deny", reason: text });
   if (a.context && event !== "PreCompress") out.hookSpecificOutput = { hookEventName: event, additionalContext: a.context };
   if (a.userMessage) out.systemMessage = a.userMessage;
   return Object.keys(out).length ? out : undefined;

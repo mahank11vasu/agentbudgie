@@ -23,6 +23,16 @@ export interface Config {
   savePoints: boolean;            // write a save point when a budget stops a session, and offer it to the next one
   bigOutput: { bashChars: number | null; headShare: number; noteChars: number | null };
   weights: { input: number; output: number; cacheWrite: number; cacheRead: number };
+  secrets: {
+    enabled: boolean;
+    blockFiles: boolean;          // refuse reading .env files, private keys and credential files
+    envFiles: string;             // "hide": a .env printed unchanged (cat, grep) is let through with its secret values hidden; "block": refused
+    redact: boolean;              // hide keys and known secret values in tool output
+    guardCommands: boolean;       // refuse printing the environment or a secret variable, or a key typed into a command
+    guardCommits: boolean;        // refuse a git commit or push that would record a secret
+    files: string[];              // more secret file names or globs (e.g. "config/prod.yml")
+    allowFiles: string[];         // names or globs that are not secret after all (e.g. ".env.test")
+  };
 }
 
 export const DEFAULTS: Config = {
@@ -47,6 +57,7 @@ export const DEFAULTS: Config = {
   bigOutput: { bashChars: 15_000, headShare: 0.4, noteChars: 60_000 },
   // cache reads cost about a tenth of fresh input, so they count a tenth
   weights: { input: 1, output: 1, cacheWrite: 1, cacheRead: 0.1 },
+  secrets: { enabled: true, blockFiles: true, envFiles: "hide", redact: true, guardCommands: true, guardCommits: true, files: [], allowFiles: [] },
 };
 
 export function home(): string {
@@ -73,7 +84,8 @@ function merge<T>(base: T, over: unknown): T {
     if (!(k in out)) continue;
     const cur = out[k];
     if (isObject(cur)) out[k] = merge(cur, v);
-    else if (Array.isArray(cur)) out[k] = Array.isArray(v) ? v.filter((x) => typeof x === "number") : cur;
+    // a list keeps the kind of items its default has (an empty default list takes text)
+    else if (Array.isArray(cur)) out[k] = Array.isArray(v) ? v.filter((x) => typeof x === (cur.length ? typeof cur[0] : "string")) : cur;
     else if (v === null || typeof v === typeof cur || (cur === null && typeof v === "number")) out[k] = v;
   }
   return out as T;

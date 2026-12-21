@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // budgie init | uninstall | status | extend | savepoint | report | replay | hook | statusline
+import { doctorText } from "./doctor.js";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { dirname, join } from "node:path";
@@ -31,6 +32,8 @@ const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
         where the tokens went and how much was waste: the latest session, or the last N days
   budgie replay [FILES...] [--days N] [--examples N] [--only loop|failure|reread] [--json]
         play recorded Claude Code sessions through the loop, re-read and big output rules
+  budgie doctor
+        what's installed, what's on, and what the secrets guard can enforce on each agent
 
 Config: ~/.agentbudgie/config.json, and .agentbudgie.json in a project (see the README).`;
 
@@ -296,6 +299,7 @@ async function main(argv: string[]): Promise<void> {
     case "savepoint": return savepoint(args);
     case "report": return report(args);
     case "replay": return replay(args);
+    case "doctor": console.log(doctorText(process.cwd())); return;
     case "--version": case "-v": console.log(version()); return;
     default: console.log(HELP);
   }
