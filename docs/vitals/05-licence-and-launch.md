@@ -10,7 +10,7 @@ The repo stays private until the tool has had a week of daily use and a yes to g
 
 ## Name
 
-"Vitals" is a working name. The command stays `vitals` whatever the package is called.
+**Chosen: `sessionvitals`** (21 Dec 2026). The package installs two commands, `sessionvitals` (so `npx sessionvitals report` works) and the short `vitals`. The repo is still called `vitals` until launch.
 
 Checked again on 21 Dec 2026, on npm and on GitHub:
 
@@ -31,7 +31,7 @@ Checked again on 21 Dec 2026, on npm and on GitHub:
 Each step on a yes; nothing goes public before.
 
 1. **A week of daily use.** `vitals report` once a day on real history; note anything wrong or unclear.
-2. **The name.** Recommended: `sessionvitals`. A last check of npm and GitHub on the day, then the package name in `package.json`, the README title and "(working name)" in the docs.
+2. **The name.** `sessionvitals`, set in `package.json` and the README. On the day: a last check that it is still free on npm, and rename the GitHub repo to match.
 3. **The package.** Remove `"private": true`; add `repository`, `homepage` and `bugs`, so the README's links to `docs/` work on npm.
 4. **The repo public.** The commits already use the GitHub no-reply email. Check the docs once more for anything private.
 5. **npm.** The account and login are done by hand, then `npm publish` for 0.1.0.

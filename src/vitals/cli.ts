@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The `vitals` command.
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AGENT_LABELS, agentOf, localDay, type Agent } from "./record.js";
@@ -169,7 +169,7 @@ function compare(f: Flags): number {
 }
 
 function card(f: Flags): number {
-  const tool = `vitals ${version()}`;
+  const tool = `sessionvitals ${version()}`;
   if (f.compare) {
     const from = dayShift(localDay(Date.now()), -(f.daysSet ? f.days : 90));
     const { records } = scan({ sinceMs: new Date(`${from}T00:00:00`).getTime(), useCache: f.cache });
@@ -254,6 +254,10 @@ function canary(args: string[]): number {
   }
 }
 
-const invoked = process.argv[1] ? fileURLToPath(import.meta.url) === process.argv[1] ||
-  process.argv[1].endsWith("/vitals") || process.argv[1].endsWith("\\vitals") : false;
+/** True when this file is the program that was run (directly, or through a bin link of any name). */
+function isMain(): boolean {
+  if (!process.argv[1]) return false;
+  try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
+}
+const invoked = isMain();
 if (invoked) process.exitCode = main(process.argv.slice(2));

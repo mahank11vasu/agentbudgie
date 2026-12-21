@@ -34,6 +34,7 @@ const tgz = run("npm", ["pack", "--pack-destination", root, "--silent"], [0], pr
 const vitals = (args, ok) => run("npx", ["--yes", `--package=${join(root, tgz)}`, "vitals", ...args], ok);
 
 check(vitals(["help"]).includes("vitals card"), "npx vitals help");
+check(run("npx", ["--yes", `--package=${join(root, tgz)}`, "sessionvitals", "help"]).includes("vitals card"), "npx sessionvitals help");
 check(/\d+\.\d+\.\d+/.test(vitals(["--version"])), "vitals --version");
 
 const sessions = vitals(["sessions", "--days", "7"]);
