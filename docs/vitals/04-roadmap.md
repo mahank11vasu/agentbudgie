@@ -109,6 +109,50 @@ One branch per step; each step merges only after review.
 - The README rewritten for launch: what it shows, the agents, the commands, what it can't tell you, privacy.
 - The launch checklist is in [05 · Licence and launch](05-licence-and-launch.md#launch-checklist).
 
+## Accuracy
+
+`node scripts/accuracy.mjs` runs the real comparison on made-up months whose answer is known: a 28-day baseline and a 7-day week, 1 to 3 sessions a day, each day's rates wobbling by about ±35% and every count drawn at random. 200 months per scenario.
+
+**What it found, and what changed because of it:**
+- **Reads per edit was scored as "lower is worse".** A model that reads only what it needs was called worse. It is now context only. Editing a file the agent never looked at stays a warning sign: blind edits.
+- **Search-then-edit counted as a blind edit.** A grep or rg that showed a file's lines now counts as looking at it.
+- **The usual range was too narrow.** It treated the baseline's value as exact, so every signal flagged 2 to 4 times more often than it should. The range now draws a made-up baseline as well as a made-up week.
+- **Ten signals are checked every week,** so small per-signal error rates add up. With the old settings 30 to 45% of unchanged weeks showed a false "worse". The defaults are now a 99.5% range and at least 5 events behind a flag.
+
+| Setting | Unchanged weeks with a false "worse" | Real changes caught (average) |
+|---|---|---|
+| 95% range, 3 events, baseline taken as exact (before) | 32% | 80% |
+| 99% range, 3 events | 14% | 68% |
+| **99.5% range, 5 events (now)** | **7.5%** | **64%** |
+| 99.8% range, 5 events | 6% | 57% |
+
+**With the current settings:**
+
+| Scenario | Caught | Right direction | False "worse" on other signals |
+|---|---|---|---|
+| Nothing changed | - | - | 7.5% |
+| Model reads 60% less, same results | - | - | 6.5% (no different from nothing changed) |
+| Busy week, 3 sessions a day | - | - | 7.5% |
+| 2 session-days only | - | - | 0% (says not enough data) |
+| One wild session (errors x8) | - | - | 12.5% |
+| Tool errors x1.5 / x2 / x3 | 42% / 91% / 100% | 100% | 2.5 to 7.5% |
+| Blind edits x3 / x6 | 30% / 81% | 100% | 6 to 7.5% |
+| Give-ups x4 | 88% | 100% | 5.5% |
+| Done without proof x1.6 | 26% | 100% | 4.5% |
+| Interrupts x2.5 | 36% | 100% | 5% |
+| Corrections x4 | 56% | 100% | 3.5% |
+| Loops x8 | 78% | 100% | 3% |
+| Edits undone x3 | 59% | 100% | 6.5% |
+| Tool errors x0.4 (better) | 83%, called better | 100% | 10% |
+| New version mid-week, errors x2.5 on it | 83% | 100% | 7% (names the version every time) |
+| New kind of work only, errors x2.5 | 100% | 100% | 5% (marked "maybe the work" every time) |
+
+**How to read it:** a flag is almost always pointing the right way, big changes are caught, and about 1 unchanged week in 13 shows a false "worse". Small changes to rare events (blind edits x3, done without proof x1.6) are often missed in a single week: one week holds too few of them to tell. They show up when the change lasts and the weeks add up.
+
+**On real history** (8 weeks, two agents, 14 group-weeks): one flag. Tool errors nearly doubled in a week when a new CLI version and a higher effort level took over almost all the work.
+
+**Limits:** the made-up days are a model of real ones. Real days may wobble more than ±35%, or in streaks, and then false flags would be more common than shown here.
+
 ## Later ideas (not planned)
 
 - A team view from several people's cards (numbers only).

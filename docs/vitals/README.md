@@ -17,17 +17,17 @@ This week (15 Dec – 21 Dec) against the 17 Nov – 14 Dec before it. Main sess
 
 Claude Code claude-opus-5-5: 14 session-days this week, 56 before.
 signal              this week              usual  usual range
-read before edit    1.5 per edit           2.2    1.9 – 2.7     ▼ lower 34% (worse)
-blind edits         18.9% of edits         13.2%  9.0% – 18.0%  ▲ higher 43% (worse)
+read before edit    1.5 per edit           2.2                  for context
+blind edits         18.9% of edits         13.2%  6.2% – 20.2%  normal
 give-up phrases     0.00 per 100 replies   0.00   0.00 – 0.00   normal
-done without proof  45% of "done"          37%    26% – 49%     normal
+done without proof  45% of "done"          37%    19% – 56%     normal
 interrupts          0.00 per hour          0.00   0.00 – 0.00   normal
 corrections         0.00 per 10 prompts    0.00   0.00 – 0.00   normal
-tool errors         8.3 per 100 calls      3.1    2.0 – 4.2     ▲ higher 171% (worse)
+tool errors         8.3 per 100 calls      3.1    1.3 – 4.9     ▲ higher 171% (worse)
 loops               0.00 per 100 calls     0.00   0.00 – 0.00   normal
 edits undone        0.0% of edits          0.0%   0.0% – 0.0%   normal
 work per prompt     14.6 calls per prompt  14.4                 for context
-3 signals outside the usual range (3 worse, 0 better).
+1 signal outside the usual range (1 worse, 0 better).
 What changed in the same time:
   version 2.1.41: 100% of the work here, 0% before
 
@@ -37,9 +37,11 @@ Nothing outside the usual range.
 ```
 
 - Each agent and model is compared only with its own past: like with like.
-- The usual range is what the baseline looks like in a typical week of the same size, so a small week gets a wider range.
-- A flag needs enough data on both sides, a change of at least 25%, at least 3 events behind it, and it must not come from one session. Otherwise it says "normal" or "not enough data".
+- The usual range is how far a week of the same size usually lands from the baseline, counting the wobble of both, so a small week gets a wider range.
+- A flag needs enough data on both sides, a change of at least 25%, at least 5 events behind it, and it must not come from one session. Otherwise it says "normal" or "not enough data".
 - "What changed" lists versions and effort levels that make up much more of this week's work than before.
+- Reads per edit is shown for context only: a model that reads just what it needs isn't worse. Editing a file it never looked at is, and that's "blind edits".
+- How often it's right, on made-up months with a known answer: big changes are caught 80 to 100% of the time, every flag points the right way, and about 1 week in 13 with no change shows a false "worse". See [docs/04](docs/04-roadmap.md#accuracy).
 
 `vitals card` prints the same as a short Markdown card with numbers only, to paste into an issue or a post.
 

@@ -104,7 +104,7 @@ test("compare: versions within each model, and models with only one side are lef
   const d = compareData(units, "version", "1.1", "1.0", "2026-09-01");
   assert.equal(d.groups.length, 1);
   assert.equal(d.groups[0].results!.find((r) => r.key === "toolErrors")!.status, "higher");
-  assert.equal(THRESHOLDS.minEvents, 3);
+  assert.equal(THRESHOLDS.minEvents, 5);
 });
 
 test("report and compare on the command line", async () => {
