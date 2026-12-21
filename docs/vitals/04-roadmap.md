@@ -113,4 +113,4 @@ One branch per step; each step merges only after review.
 
 - A team view from several people's cards (numbers only).
 - A weekly reminder: "your agent's read-before-edit fell 30% since Tuesday".
-- Show signals in agentbudgie's report.
+- Show the signals next to a budget or usage tool's report.
