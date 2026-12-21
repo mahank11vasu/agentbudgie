@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyCounts } from "../src/record.js";
+import { emptyCounts, type Agent } from "../src/record.js";
 import { compareData, compareSides, dayShift, partsOf, reportData, reportText, THRESHOLDS, whatChanged, type Unit } from "../src/report.js";
 import { emptySignals } from "../src/signals.js";
 import { quantile, resampledRates, seeded } from "../src/stats.js";
 
 /** A made-up session-day: `calls` tool calls of which `errors` failed, and `edits` edits after `reads` reads. */
-function unit(day: string, o: { session?: string; project?: string; model?: string; version?: string; effort?: string;
+function unit(day: string, o: { agent?: Agent; session?: string; project?: string; model?: string; version?: string; effort?: string;
                                  calls?: number; errors?: number; reads?: number; edits?: number; loops?: number } = {}): Unit {
   const counts = emptyCounts();
   counts.toolCalls = { Bash: o.calls ?? 100 };
@@ -14,7 +14,7 @@ function unit(day: string, o: { session?: string; project?: string; model?: stri
   counts.prompts = 10; counts.replies = 100;
   const signals = emptySignals();
   signals.reads = o.reads ?? 30; signals.edits = o.edits ?? 3; signals.loops = o.loops ?? 0;
-  return { day, model: o.model ?? "m1", version: o.version ?? "1.0", effort: o.effort ?? "medium", activeMinutes: 60,
+  return { day, agent: o.agent ?? "claude-code", model: o.model ?? "m1", version: o.version ?? "1.0", effort: o.effort ?? "medium", activeMinutes: 60,
            counts, signals, session: o.session ?? `s-${day}-${Math.random()}`, project: o.project ?? "p1", kind: "main" };
 }
 
@@ -84,7 +84,7 @@ test("the report: this week against the 28 days before, per model", () => {
   const d = reportData(units, 7, 28, "2026-12-06");
   assert.deepEqual(d.window, ["2026-11-29", "2026-12-05"]);
   assert.deepEqual(d.baseline, ["2026-11-01", "2026-11-28"]);
-  assert.equal(d.groups[0].model, "m1");
+  assert.equal(d.groups[0].model, "Claude Code m1");
   assert.equal(d.groups[0].results!.find((r) => r.key === "toolErrors")!.status, "higher");
   assert.equal(d.groups[1].results, undefined, "m2 has no history");
   const text = reportText(d);
@@ -115,6 +115,7 @@ test("report and compare on the command line", async () => {
   process.env.CLAUDE_CONFIG_DIR = join(dir, "cfg");
   mkdirSync(join(dir, "cfg", "projects"), { recursive: true });
   process.env.VITALS_HOME = join(dir, "home");
+  for (const k of ["CODEX_HOME", "GEMINI_CLI_HOME", "ANTIGRAVITY_CLI_HOME"]) process.env[k] = join(dir, k);   // not this machine's logs
   const out: string[] = [];
   const log = console.log, err = console.error;
   console.log = (s: string) => out.push(s);
@@ -128,8 +129,25 @@ test("report and compare on the command line", async () => {
     assert.equal(main(["compare", "--version", "1.0"]), 2);
     assert.equal(main(["compare", "--effort", "high", "medium"]), 0);
     assert.match(out.join("\n"), /No model has session-days on both high and medium/);
+    assert.equal(main(["compare", "--agent", "claude", "codex"]), 0);
+    assert.equal(main(["compare", "--agent", "claude", "nope"]), 2);
   } finally {
     console.log = log; console.error = err;
     process.env = env;
   }
+});
+
+test("agents are kept apart in the report, and compare --agent puts two agents side by side", () => {
+  const mk = (agent: Agent, errors: number) => [
+    ...days("2026-11-01", 28).map((d) => unit(d, { agent, errors })),
+    ...days("2026-11-29", 7).map((d) => unit(d, { agent, errors })),
+  ];
+  const units = [...mk("claude-code", 2), ...mk("codex", 8)];
+  const d = reportData(units, 7, 28, "2026-12-06");
+  assert.deepEqual(d.groups.map((g) => g.model).sort(), ["Claude Code m1", "Codex m1"]);
+  for (const g of d.groups) assert.equal(g.results!.find((r) => r.key === "toolErrors")!.status, "normal", g.model);
+  const c = compareData(units, "agent", "codex", "claude-code", "2026-11-01");
+  assert.equal(c.groups.length, 1);
+  assert.equal(c.groups[0].results!.find((r) => r.key === "toolErrors")!.status, "higher");
+  assert.deepEqual(c.groups[0].changes, []);
 });

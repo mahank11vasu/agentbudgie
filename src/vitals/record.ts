@@ -4,7 +4,18 @@
 
 import type { SignalCounts } from "./signals.js";
 
-export type Agent = "claude-code";
+export type Agent = "claude-code" | "codex" | "gemini-cli" | "antigravity-cli";
+
+export const AGENT_LABELS: Record<Agent, string> = {
+  "claude-code": "Claude Code", codex: "Codex", "gemini-cli": "Gemini CLI", "antigravity-cli": "Antigravity CLI",
+};
+
+/** "claude", "claude-code", "Claude Code" -> "claude-code"; undefined if it isn't one. */
+export function agentOf(name: string): Agent | undefined {
+  const n = name.toLowerCase().replace(/[\s_]+/g, "-");
+  const all = Object.keys(AGENT_LABELS) as Agent[];
+  return all.find((a) => a === n || a.split("-")[0] === n);
+}
 
 export interface Tokens { input: number; output: number; cacheRead: number; cacheWrite: number }
 

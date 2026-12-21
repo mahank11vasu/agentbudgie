@@ -22,7 +22,7 @@ export const GIVE_UP: ReadonlyArray<readonly [id: string, pattern: RegExp]> = [
 
 /** How a reply claims the work is finished. */
 export const DONE_CLAIM =
-  /\b(all (the )?(tests|checks) (now )?pass(ing|ed)?|(is|are|it's|that's|now) (done|fixed|working|complete)|should (now )?work|works now|now works|(i've|i have) (fixed|implemented|added|updated|completed|finished|resolved)|fixed (it|the|this|that)|everything (is )?(working|done|in place)|successfully (fixed|implemented|added|updated))\b|\bdone[.!]/i;
+  /\b(all (the )?(tests|checks) (now )?pass(ing|ed)?|(is|are|it's|that's|now) (done|fixed|working|complete)|should (now )?work|works now|now works|(i've|i have) (fixed|implemented|added|updated|completed|finished|resolved)|fixed (it|the|this|that)|everything (is )?(working|done|in place)|successfully (fixed|implemented|added|updated)|(is|are) now (implemented|in place))\b|\bdone[.!]|(^|\n)\s*(fixed|implemented|completed|resolved|corrected)\b/i;
 
 /** Words before a "done" that make it a plan or a condition, not a claim: "I'll tell you when it's done". */
 export const NOT_A_CLAIM = /\b(when|once|until|after|if|before|will|i'll|we'll|won't|not|isn't|aren't|hasn't|haven't|wasn't|nothing|until)\b[^.!?\n]*$/i;
