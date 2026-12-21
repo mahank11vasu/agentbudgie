@@ -11,13 +11,13 @@
 //   least MIN_CHANGE. Below the minimum amount of data on either side, it says so instead.
 // - A flag is checked again on the projects worked on in both sides, so a new kind of work doesn't
 //   look like a worse agent.
-import { totalToolCalls, type SessionRecord, type Slice } from "./record.js";
+import { AGENT_LABELS, totalToolCalls, type Agent, type SessionRecord, type Slice } from "./record.js";
 import type { SignalKey } from "./sessions.js";
 import { SIGNAL_NAMES } from "./signals.js";
 import { quantile, resampledRates, seedOf } from "./stats.js";
 
 /** A slice with the session it belongs to. */
-export interface Unit extends Slice { session: string; project: string; kind: "main" | "subagent" }
+export interface Unit extends Slice { agent: Agent; session: string; project: string; kind: "main" | "subagent" }
 
 export interface Thresholds {
   minSlices: number;       // slices with something to count, on the side being checked
@@ -47,7 +47,7 @@ export const SIGNALS = Object.keys(SIGNAL_NAMES) as SignalKey[];
 
 export function unitsOf(records: SessionRecord[], all = false): Unit[] {
   return records.filter((r) => all || r.kind === "main")
-    .flatMap((r) => r.slices.map((x) => ({ ...x, session: r.id, project: r.projectId, kind: r.kind })));
+    .flatMap((r) => r.slices.map((x) => ({ ...x, agent: r.agent, session: r.id, project: r.projectId, kind: r.kind })));
 }
 
 /** A signal's count and what it's a rate of, for one slice. */
@@ -183,11 +183,15 @@ export function whatChanged(a: Unit[], b: Unit[], fields: Array<Change["field"]>
   return out.sort((x, y) => (y.share - y.baseShare) - (x.share - x.baseShare));
 }
 
-/** Units grouped by model, biggest first. */
+/** Units grouped by agent and model ("Codex <model>"), biggest first. */
 export function byModel(units: Unit[]): Map<string, Unit[]> {
   const m = new Map<string, Unit[]>();
-  for (const u of units) m.set(u.model, [...(m.get(u.model) ?? []), u]);
+  for (const u of units) { const k = groupName(u.agent, u.model); m.set(k, [...(m.get(k) ?? []), u]); }
   return new Map([...m].sort((x, y) => y[1].length - x[1].length));
+}
+
+export function groupName(agent: Agent, model: string): string {
+  return `${AGENT_LABELS[agent]} ${model}`;
 }
 
 // ---- formatting ---------------------------------------------------------------------------------
@@ -299,7 +303,7 @@ function flagsLine(rs: SignalResult[]): string {
 }
 
 export function reportText(d: ReportData): string {
-  const out = [`This week (${nice(d.window[0])} – ${nice(d.window[1])}) against the ${nice(d.baseline[0])} – ${nice(d.baseline[1])} before it. Claude Code, main sessions.`];
+  const out = [`This week (${nice(d.window[0])} – ${nice(d.window[1])}) against the ${nice(d.baseline[0])} – ${nice(d.baseline[1])} before it. Main sessions.`];
   if (!d.groups.length) return out.concat("", "No work in this window.").join("\n");
   for (const g of d.groups) {
     out.push("", `${g.model}: ${g.slices} session-days this week, ${g.baseSlices} before.`);
@@ -317,14 +321,17 @@ export function reportText(d: ReportData): string {
   return out.join("\n");
 }
 
-export type Field = "model" | "version" | "effort";
+export type Field = "agent" | "model" | "version" | "effort";
 
 export interface CompareData { field: Field; a: string; b: string; from: string; groups: Group[] }
 
-/** Slices with field = a against slices with field = b. Versions and effort levels are compared within each model. */
+/**
+ * Slices with field = a against slices with field = b. Versions and effort levels are compared within
+ * each agent and model; agents and models against each other as a whole.
+ */
 export function compareData(units: Unit[], field: Field, a: string, b: string, from: string, t: Thresholds = THRESHOLDS): CompareData {
   const us = units.filter((u) => u.day >= from);
-  const sets = field === "model" ? new Map([[`${a} / ${b}`, us]]) : byModel(us);
+  const sets = field === "model" || field === "agent" ? new Map([[`${a} / ${b}`, us]]) : byModel(us);
   const groups: Group[] = [];
   for (const [model, list] of sets) {
     const sa = list.filter((u) => u[field] === a), sb = list.filter((u) => u[field] === b);
@@ -332,7 +339,8 @@ export function compareData(units: Unit[], field: Field, a: string, b: string, f
     const g: Group = { model, slices: sa.length, baseSlices: sb.length };
     if (sa.length >= t.minSlices && sb.length >= t.minBaseSlices) {
       g.results = compareSides(sa, sb, `${field}|${a}|${b}|${model}`, t);
-      g.changes = whatChanged(sa, sb, (["model", "version", "effort"] as Field[]).filter((f) => f !== field));
+      // Between two agents the model and version always differ: nothing to learn from saying so.
+      g.changes = field === "agent" ? [] : whatChanged(sa, sb, (["model", "version", "effort"] as const).filter((f) => f !== field));
     }
     groups.push(g);
   }
@@ -340,10 +348,11 @@ export function compareData(units: Unit[], field: Field, a: string, b: string, f
 }
 
 export function compareText(d: CompareData): string {
-  const out = [`${d.field} ${d.a} against ${d.b}, since ${nice(d.from)}. Claude Code, main sessions.`];
+  const out = [`${d.field} ${d.a} against ${d.b}, since ${nice(d.from)}. Main sessions.`];
+  if (d.field === "agent") out.push("Two agents are rarely given the same work: read this as how each went for you, not which is better.");
   if (!d.groups.length) return out.concat("", `No model has session-days on both ${d.a} and ${d.b}.`).join("\n");
   for (const g of d.groups) {
-    out.push("", `${d.field === "model" ? "" : `${g.model}: `}${g.slices} session-days on ${d.a}, ${g.baseSlices} on ${d.b}.`);
+    out.push("", `${d.field === "model" || d.field === "agent" ? "" : `${g.model}: `}${g.slices} session-days on ${d.a}, ${g.baseSlices} on ${d.b}.`);
     if (!g.results) {
       out.push(`  Not enough data: it needs ${THRESHOLDS.minSlices} session-days on ${d.a} and ${THRESHOLDS.minBaseSlices} on ${d.b}.`);
       continue;

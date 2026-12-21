@@ -149,13 +149,17 @@ test("the command runs on a log folder and rejects bad options", () => {
   process.env.CLAUDE_CONFIG_DIR = join(root, "..", "cfg");
   mkdirSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true });
   process.env.VITALS_HOME = tmp();
+  for (const k of ["CODEX_HOME", "GEMINI_CLI_HOME", "ANTIGRAVITY_CLI_HOME"]) process.env[k] = tmp();   // not this machine's logs
   const out: string[] = [];
   const log = console.log, err = console.error;
   console.log = (s: string) => out.push(s);
   console.error = (s: string) => out.push(s);
   try {
     assert.equal(main(["sessions"]), 0);
-    assert.match(out.join("\n"), /No Claude Code sessions/);
+    assert.match(out.join("\n"), /No agent sessions/);
+    assert.equal(main(["sessions", "--agent", "codex"]), 0);
+    assert.match(out.join("\n"), /No Codex sessions/);
+    assert.equal(main(["sessions", "--agent", "nope"]), 2);
     assert.equal(main(["sessions", "--days", "x"]), 2);
     assert.equal(main(["sessions", "--nope"]), 2);
     assert.equal(main(["nope"]), 2);

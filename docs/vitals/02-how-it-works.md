@@ -7,16 +7,32 @@ agent logs  ->  readers  ->  session records  ->  signals  ->  baselines  ->  re
 
 ## Readers
 
-One small reader per agent turns its log into the same **session record**: the prompts, each tool call (canonical name: Read, Edit, Write, Bash, Grep, ...; its input; whether it failed), each reply's text, interrupts, and the **fingerprint**.
+One small reader per agent works out what each log line means (a prompt, a reply, a tool call and its result, an interrupt) and hands it to one shared builder ([src/builder.ts](../src/builder.ts)), which keeps the clock, the session-days, the counts and the signals the same for every agent. Each tool call is given a kind (read, edit, write, shell or other) so the signals don't need to know the agent's own tool names.
 
-| | Where | Fingerprint fields (checked in Step 0) |
-|---|---|---|
-| Claude Code | `~/.claude/projects/*/*.jsonl` | model per reply, CLI version per line, effort per reply; tool errors (`is_error`) and interrupts are recorded |
-| Codex | `~/.codex/sessions/YYYY/MM/DD/*.jsonl` | `cli_version` (session), `model` and `effort` (each turn) |
-| Gemini CLI | `~/.gemini/tmp/*/chats/` | to check in Step 4 |
-| Antigravity CLI | `~/.gemini/antigravity-cli/brain/*/` transcript | to check in Step 4 |
+| | Where | Moved by | Fingerprint |
+|---|---|---|---|
+| Claude Code | `~/.claude/projects/*/*.jsonl` | `CLAUDE_CONFIG_DIR` | model, CLI version and effort, per reply |
+| Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` and `.jsonl.zst` | `CODEX_HOME` | CLI version per session; model and effort per turn |
+| Gemini CLI | `~/.gemini/tmp/<project>/chats/session-*.json` | `GEMINI_CLI_HOME` | model per reply; no version or effort |
+| Antigravity CLI | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript_full.jsonl` | `ANTIGRAVITY_CLI_HOME` | model per reply, with the effort as the end of its name; no version |
 
-The tool-name mapping and much of the reading code already exist in agentbudgie and are copied, not shared, until both tools are stable.
+### What each agent's log can't give
+
+| | Claude Code | Codex | Gemini CLI | Antigravity CLI |
+|---|---|---|---|---|
+| CLI version (for "what changed") | yes | yes | **no** | **no** |
+| Effort level | yes | yes | **no** | from the model name |
+| Project folder (for the same-projects check) | yes | yes | yes | **no**: the check can't run |
+| Interrupts | yes | yes | yes | **no**: always 0 |
+| Compactions | yes | yes | **no** | **no** |
+| Failed model requests | yes | yes | yes | **no** |
+| Subagent runs, kept apart | yes | yes (the approval reviewer) | **no** | **no** |
+| Reads before edits | read tools and shell reads | shell reads and image views only: Codex has no read tool | read tools and shell reads | read tools and shell reads |
+| Checked on real logs | a month, 5 GB | 21 sessions, Sep to Dec | **no**: made-up logs only | 5 sessions |
+
+The other signals (give-up phrases, done without proof, corrections, tool errors, loops, edits undone, work per prompt) come from every agent. A signal an agent can't give shows as 0 or "not enough data", never as a change.
+
+### Claude Code, as read in Step 1
 
 ### Claude Code, as read in Step 1
 
@@ -28,6 +44,24 @@ The tool-name mapping and much of the reading code already exist in agentbudgie 
 - Compactions and failed model requests are `system` lines (`compact_boundary`, `api_error`).
 - Subagents write their own files under `<session>/subagents/`; they're read as separate runs that point to their session.
 - Active time is the time between lines, leaving out gaps longer than 5 minutes.
+
+### Codex, as read in Step 4
+
+- One JSON object per line: `{timestamp, type, payload}`. `session_meta` has the CLI version and the folder; `turn_context` the model and effort for the turn.
+- Finished sessions are compressed (`.jsonl.zst`): most of the history. They're unpacked with the `zstd` command into a temporary file that is read line by line and deleted, or by Node itself from 22.15. Without either they're left unread and the scan says so.
+- What happened is read from `item_completed` events: `UserMessage` (a prompt, unless it starts with a tag Codex writes, like `<timestamp>`), `AgentMessage` (text blocks typed `Text`), `CommandExecution` (the command, its folder, `exit_code`, `status`), `FileChange` (each path added, updated with a diff, or deleted), `ImageView`, `McpToolCall`, web searches and `ContextCompaction`. The raw tool calls say the same less plainly and are skipped.
+- A reply is everything up to a `token_count` event; its `input_tokens` include the cached part.
+- `turn_aborted` with reason `interrupted` is an interrupt. The approval reviewer runs as its own session with `parent_thread_id`: a subagent.
+- Sessions imported from another agent are listed in `external_agent_session_imports.json` and left out: they're the other agent's work.
+
+### Antigravity CLI, as read in Step 4
+
+- One step per line. `USER_INPUT` holds the prompt inside `<USER_REQUEST>`, then metadata Antigravity adds. `PLANNER_RESPONSE` is one reply: model, tokens (input without the cached part), text and tool calls. `GENERIC` steps are the calls' results, in order; `status` `ERROR` or a non-zero `exit_code` is a failure.
+- The transcript is read again whole when it changes: steps are small, and this stays right if a step is ever rewritten.
+
+### Gemini CLI, from its documented format
+
+- There were no Gemini CLI chats to check against, so this reader follows the format Gemini CLI documents and is tested on made-up chats only: one JSON file per chat, written again whole as the chat goes on (the same records one per line are read too). `user` messages are prompts; `gemini` messages are replies with model, tokens and tool calls (each with `status` success, error or cancelled); an `info` "Request cancelled." is an interrupt; `error` is a failed request. The folder comes from `.project_root` next to `chats/`.
 
 ## Signals (first set)
 
@@ -49,8 +83,8 @@ Per session, then summed per day and week. Each has a short, fixed definition; t
 ## Baselines and flags
 
 - **The unit is the session-day:** one session's work on one local day with one fingerprint (model, CLI version, effort). Sessions are few and long (a month here had 58, some running for days), so whole sessions are too few to compare; a session that runs over several days or changes model, version or effort becomes several session-days.
-- **Like with like:** sides are compared within one model. Version and effort are what the report checks as "what changed".
-- **Window and baseline:** `vitals report` takes the last 7 days against the 28 before them (`--days`, `--baseline`, `--until`). `vitals compare` takes two versions, models or effort levels over the last 90 days; versions and effort levels are compared within each model.
+- **Like with like:** sides are compared within one agent and model. Version and effort are what the report checks as "what changed".
+- **Window and baseline:** `vitals report` takes the last 7 days against the 28 before them (`--days`, `--baseline`, `--until`). `vitals compare` takes two versions, models, effort levels or agents over the last 90 days; versions and effort levels are compared within each agent and model. `--agent` shows one agent in `report` and `sessions`.
 - **Value:** each side's pooled rate: the signal's count over what it's a rate of (reads over edits, errors over calls, ...), so a long day weighs more than a short one.
 - **Usual range:** the middle 95% of the baseline's value in typical samples of the same number of session-days: the baseline's session-days are drawn at random 2,000 times (seeded, so the answer repeats). A small week gets a wider range than a big one. This replaces the plan's "median outside the 10th to 90th percentile": most signals are rare events, so the median of session-days is 0 almost every week.
 - **A flag needs all of these:**
@@ -66,11 +100,11 @@ Per session, then summed per day and week. Each has a short, fixed definition; t
 
 ```
 vitals report [--days 7]                 this week against your normal, per signal
-vitals compare --version 2.1.329 2.1.336 two slices side by side (also --model, --effort, --since)
+vitals compare --version 2.1.329 2.1.336 two slices side by side (also --model, --effort, --agent)
 vitals sessions [--signal blind-edits]   the sessions behind a number, to check by hand
 vitals card                              numbers only, safe to share (Step 5)
 ```
 
 ## Privacy
 
-Session records stay in memory or in a cache under `~/.vitals/`. The cache holds, per log file, its path, how far it was read, the session's working folder, its counts and fingerprints, and short hashes of the files and calls it has seen (to tell a read file from an unread one, and a repeated call from a new one): not prompts, replies, file names or code. `vitals card` prints numbers and fingerprint fields only.
+Session records stay in memory or in a cache under `~/.vitals/` (one file per agent). The cache holds, per log file, its path, how far it was read, the session's working folder, its counts and fingerprints, and short hashes of the files and calls it has seen (to tell a read file from an unread one, and a repeated call from a new one): not prompts, replies, file names or code. `vitals card` prints numbers and fingerprint fields only.

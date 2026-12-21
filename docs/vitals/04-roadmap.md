@@ -66,6 +66,20 @@ One branch per step; each step merges only after review.
 - Codex, Gemini CLI, Antigravity CLI readers.
 - **Done when:** each agent's report works on real or test logs, and the docs say which signals each agent can't give.
 
+**So far:**
+- One shared session builder; the Claude Code reader now runs on it and gives the same numbers as before on all 278 finished sessions.
+- Codex and Antigravity CLI readers, checked on all the real logs here; a Gemini CLI reader from its documented format, on made-up chats. What each can't give is in [02 · How it works](02-how-it-works.md#what-each-agents-log-cant-give).
+- Reports group by agent and model; `vitals compare --agent A B` puts two agents side by side; `--agent` shows one. 8 more tests (36 in all).
+- The whole history (4 agents, 6.2 GB) reads in 8.5 s the first time and 0.1 s from the cache, under 300 MB of memory.
+
+**Found on the way:**
+- **Most Codex history is compressed** (46 of 54 files). Unpacking each file in memory took 770 MB; unpacking to a temporary file and reading it line by line takes 330 MB.
+- **33 of the 54 Codex files were sessions imported from another agent.** Counted as Codex's, they would have added 33 one-prompt sessions with no model; Codex lists them, so they're left out.
+- **Codex's text blocks are typed `Text`, not `text`,** so at first no reply text was seen and "done" was never claimed.
+- **Codex ends with a bare verb** ("Fixed the header.", "Implemented in ...", "Corrected."). Those openings now count as a done claim: Codex 21 → 42 of 72 code-edit turns; Claude Code unchanged at 32 of 232.
+- **Antigravity doesn't log the folder, the CLI version or interrupts.** Its 5 sessions match the raw steps exactly (prompts, replies, calls, failures).
+- **Comparing two agents is easy to over-read:** here Codex shows more blind edits (3.4% of edits against 0.1%), tool errors (8.9 against 2.9 per 100 calls) and interrupts than Claude Code, but on different work in different months. `compare --agent` says so under its header.
+
 ## Step 5: The card, and an optional canary
 
 - `vitals card`: numbers only, made to paste into an issue or a post.

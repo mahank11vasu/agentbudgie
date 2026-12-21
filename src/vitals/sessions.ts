@@ -1,5 +1,5 @@
 // `vitals sessions`: one line per session with its fingerprint and raw counts, to check by hand.
-import { totalToolCalls, type SessionRecord } from "./record.js";
+import { AGENT_LABELS, totalToolCalls, type SessionRecord } from "./record.js";
 import { SIGNAL_NAMES, signalValues, type SignalValues } from "./signals.js";
 import type { ScanStats } from "./scan.js";
 
@@ -49,11 +49,11 @@ export function bySignal(rows: SessionRecord[], k: SignalKey): Array<{ r: Sessio
 }
 
 export function signalTable(rows: Array<{ r: SessionRecord; value: number }>, k: SignalKey): string {
-  const head = ["started", "model", "version", "effort", SIGNAL_NAMES[k], "from", "project", "session"];
-  const body = rows.map(({ r, value }) => [localTime(r.start), r.fingerprint.model.replace(/^claude-/, ""), r.fingerprint.version,
-    r.fingerprint.effort, value.toFixed(2), basisOf(k, r), r.project, r.id.slice(0, 8)]);
+  const head = ["started", "agent", "model", "version", "effort", SIGNAL_NAMES[k], "from", "project", "session"];
+  const body = rows.map(({ r, value }) => [localTime(r.start), AGENT_LABELS[r.agent], r.fingerprint.model.replace(/^claude-/, ""),
+    r.fingerprint.version, r.fingerprint.effort, value.toFixed(2), basisOf(k, r), r.project, r.id.slice(0, 8)]);
   const width = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i].length)));
-  const line = (cells: string[]) => cells.map((c, i) => (i === cells.length - 1 ? c : i === 4 ? c.padStart(width[i]) : c.padEnd(width[i]))).join("  ").trimEnd();
+  const line = (cells: string[]) => cells.map((c, i) => (i === cells.length - 1 ? c : i === 5 ? c.padStart(width[i]) : c.padEnd(width[i]))).join("  ").trimEnd();
   return [line(head), ...body.map(line)].join("\n");
 }
 
@@ -77,9 +77,10 @@ function minutes(m: number): string {
   return `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, "0")}`;
 }
 
-export function sessionsTable(rows: SessionRecord[], all = false): string {
+export function sessionsTable(rows: SessionRecord[], all = false, agents = false): string {
   const head = ["started", "active", "model", "version", "effort", "prompts", "replies", "tools", "errors", "stops", "project"];
   if (all) head.splice(1, 0, "kind");
+  if (agents) head.splice(1, 0, "agent");
   const body = rows.map((r) => {
     const c = r.counts;
     const mixed = Object.keys(r.mix.models).length > 1 ? "+" : "";
@@ -89,6 +90,7 @@ export function sessionsTable(rows: SessionRecord[], all = false): string {
       String(totalToolCalls(c)), String(c.toolErrors), String(c.interrupts), r.project,
     ];
     if (all) cells.splice(1, 0, r.kind === "main" ? "main" : "sub");
+    if (agents) cells.splice(1, 0, AGENT_LABELS[r.agent]);
     return cells;
   });
   const right = new Set(["active", "prompts", "replies", "tools", "errors", "stops"]);
