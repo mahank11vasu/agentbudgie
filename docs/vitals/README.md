@@ -1,6 +1,6 @@
-# Vitals (working name)
+# sessionvitals
 
-A local check-up for your coding agent. It reads the session logs your agents already keep and tells you, with numbers, when the agent started working differently (reading less before it edits, failing more tool calls, getting interrupted more, looping) and what changed at the same time: a new CLI version, a new model, a different effort setting.
+A local check-up for your coding agent (command: `vitals`). It reads the session logs your agents already keep and tells you, with numbers, when the agent started working differently (reading less before it edits, failing more tool calls, getting interrupted more, looping) and what changed at the same time: a new CLI version, a new model, a different effort setting.
 
 No proxy, no account, no model calls. It only reads, and nothing leaves your machine.
 
@@ -84,7 +84,7 @@ Vitals reads logs and writes only a cache under `~/.vitals/`: per log file, how 
 
 ## Install
 
-Not on npm yet. From the source:
+Not on npm yet. Once it is: `npx sessionvitals report`, or `npm install -g sessionvitals` and then `vitals report`. From the source:
 
 ```bash
 npm install && npm run build
