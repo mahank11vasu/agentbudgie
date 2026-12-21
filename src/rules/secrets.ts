@@ -518,8 +518,9 @@ function fileReadBy(cmd: string, args: string[], inputs: string[], cfg: Config["
   }
   if (SENDERS.has(cmd)) {
     // curl -d @.env, -F f=@.env, -T .env, --upload-file .env
+    // and a file fed in with a redirect: curl -d @- url < .env, nc host port < .env
     const f = args.map((a, i) => (/^-(?:T|-upload-file)$/.test(args[i - 1] ?? "") ? a : a.includes("@") ? a.slice(a.lastIndexOf("@") + 1) : ""))
-      .find((a) => a && namesSecret(a, cfg));
+      .find((a) => a && namesSecret(a, cfg)) ?? inputs.find((a) => namesSecret(a, cfg));
     return f ? `agentbudgie: sending ${f} over the network is blocked: it holds secrets. Ask the user to do it.` : undefined;
   }
   // a .env read by a command that prints it unchanged: let it run and hide its values in the output
@@ -569,7 +570,9 @@ const changedMsg = (f: string) =>
 export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 0, cwd?: string): string | undefined {
   // NAME=$(...) keeps the output in a variable, out of the agent's sight (like loading .env): not a read.
   // Printing that variable later is caught by the output check (the values of .env files are known).
-  const command = commandIn.replace(/(\b[A-Za-z_][A-Za-z0-9_]*=["']?)\$\(([^()]*)\)/g, "$1captured");
+  // `export $(...)` and `eval "$(...)"` load a file into the shell the same way: they print nothing
+  const command = commandIn.replace(/(\b[A-Za-z_][A-Za-z0-9_]*=["']?)\$\(([^()]*)\)/g, "$1captured")
+    .replace(/\b(export|eval)(\s+)(["']?)\$\(([^()]*)\)\3/g, "$1$2captured");
   // $(...) and backticks inside double quotes run too: check what they run on its own
   if (depth < 3) {
     for (const m of command.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
