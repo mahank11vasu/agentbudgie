@@ -32,7 +32,7 @@ Each step on a yes; nothing goes public before.
 
 1. **A week of daily use.** `vitals report` once a day on real history; note anything wrong or unclear.
 2. **The name.** `sessionvitals`, set in `package.json` and the README. On the day: a last check that it is still free on npm, and rename the GitHub repo to match.
-3. **The package.** Remove `"private": true`; add `repository`, `homepage` and `bugs`, so the README's links to `docs/` work on npm.
+3. **The package.** Remove `"private": true`. `repository`, `homepage` and `bugs` are set already, to the renamed repo, so the README's links to `docs/` work on npm once step 2 is done.
 4. **The repo public.** The commits already use the GitHub no-reply email. Check the docs once more for anything private.
 5. **npm.** The account and login are done by hand, then `npm publish` for 0.1.0.
 6. **A clean machine.** `npx <name> report` on macOS, Linux and Windows (the CI smoke test does this from the packed tarball on all three; one real try after publishing).

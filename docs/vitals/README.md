@@ -1,6 +1,6 @@
 # sessionvitals
 
-A local check-up for your coding agent (command: `vitals`). It reads the session logs your agents already keep and tells you, with numbers, when the agent started working differently (reading less before it edits, failing more tool calls, getting interrupted more, looping) and what changed at the same time: a new CLI version, a new model, a different effort setting.
+A local check-up for your coding agent (command: `vitals`). It reads the session logs your agents already keep and tells you, with numbers, when the agent started working differently (editing files it never looked at, failing more tool calls, getting interrupted more, looping) and what changed at the same time: a new CLI version, a new model, a different effort setting.
 
 No proxy, no account, no model calls. It only reads, and nothing leaves your machine.
 
@@ -9,6 +9,8 @@ No proxy, no account, no model calls. It only reads, and nothing leaves your mac
 "It got worse this week" is one of the most common things people say about coding agents. Sometimes a model, a CLI release or a default really did change; sometimes the work changed. The evidence is already on your disk: every session log records what the agent read, edited and ran, what failed, when you stopped it, and which model and version ran it. Vitals turns that into a weekly check against your own normal.
 
 ## What it looks like
+
+![sessionvitals flagging more failed tool calls after a CLI update, on made-up logs](docs/demo.gif)
 
 A report from made-up logs (`node scripts/sample-logs.mjs <folder>` writes them), where CLI 2.1.41 arrived this week:
 
@@ -69,7 +71,7 @@ vitals help                            every option
 
 ## The signals
 
-Read before edit · blind edits · give-up phrases · done without proof · interrupts · corrections · tool errors · loops · edits undone · work per prompt (for context).
+Read before edit (for context) · blind edits · give-up phrases · done without proof · interrupts · corrections · tool errors · loops · edits undone · work per prompt (for context).
 
 Each is a count or ratio you can work out from the log yourself. The phrase and command lists are in [src/phrases.ts](src/phrases.ts), and the definitions in [How it works](docs/02-how-it-works.md#signals-first-set).
 
@@ -86,7 +88,11 @@ Vitals reads logs and writes only a cache under `~/.vitals/`: per log file, how 
 
 ## Install
 
-Not on npm yet. Once it is: `npx sessionvitals report`, or `npm install -g sessionvitals` and then `vitals report`. From the source:
+```bash
+npx sessionvitals report          # or: npm install -g sessionvitals, then vitals report
+```
+
+From the source:
 
 ```bash
 npm install && npm run build
@@ -103,7 +109,7 @@ Node.js 18 or newer, on macOS, Linux or Windows. On Node before 22.15, Codex's c
 | 01 | [Ground rules](docs/01-ground-rules.md) | Local and read-only, no verdict without enough data, numbers only when shared |
 | 02 | [How it works](docs/02-how-it-works.md) | Readers, signals, baselines, flags, the card and the canary |
 | 03 | [Tech stack](docs/03-tech-stack.md) | What it's built with and why |
-| 04 | [Roadmap](docs/04-roadmap.md) | Steps 0 to 6 and what each found |
+| 04 | [Roadmap](docs/04-roadmap.md) | Steps 0 to 6, what each found, and how often it's right |
 | 05 | [Licence and launch](docs/05-licence-and-launch.md) | MIT, name, the launch checklist |
 | 06 | [Dev setup](docs/06-dev-setup.md) | How to build, test and try it safely |
 
