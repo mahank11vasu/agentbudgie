@@ -11,6 +11,7 @@
 npm install
 npm run build
 npm test
+npm run smoke   # packs the package and runs it with npx on made-up logs, in a throwaway home
 ```
 
 ## Trying it
