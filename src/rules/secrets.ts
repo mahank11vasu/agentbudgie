@@ -583,6 +583,36 @@ function withoutQuotedHeredocs(cmd: string): string {
   return out.join("\n");
 }
 
+/** Scripts handed to a shell or an interpreter inside the command: a heredoc (bash <<'EOF' ... EOF) or a
+ * -c / -e argument. A shell's script is checked like a command; an interpreter's code is checked for the
+ * secret files it names. Without this, `bash -c "base64 FILE"` would pass where `base64 FILE` is refused. */
+const SHELLS = /^(?:bash|sh|zsh|dash|ksh)$/;
+/** Code that encodes text so hiding can't find the values in it. Parsing (split, replace, slice) and
+ * sending a key to the service it's for are normal uses of a .env, so they don't count. */
+const CODE_THAT_HIDES_VALUES = new RegExp([
+  "base64", "b64encode", "btoa\\(", "hexlify", "\\.hex\\(", "toString\\(\\s*['\"](?:hex|base64)", "codecs\\.encode",
+  "zlib", "gzip", "rot13", "\\[::-1\\]", "\\.reverse\\(", "charCodeAt", "\\bord\\(",
+].join("|"), "i");
+function inlineScripts(cmd: string): { shell: boolean; body: string }[] {
+  const out: { shell: boolean; body: string }[] = [];
+  const kind = (w: string) => { const b = basename(w); return SHELLS.test(b) ? "shell" : INTERPRETERS.test(b) ? "code" : undefined; };
+  const lines = cmd.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const m = /(?:^|[;&|(]\s*|\s)((?:\S*\/)?[\w.-]+)\b[^\n<]*?(?<!<)<<-?\s*(["']?)([A-Za-z0-9_.-]+)\2/.exec(lines[i]);
+    if (!m || !kind(m[1])) continue;
+    const body: string[] = [];
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim() !== m[3]) body.push(lines[j++]);
+    out.push({ shell: kind(m[1]) === "shell", body: body.join("\n") });
+    i = j;
+  }
+  for (const m of cmd.matchAll(/(?:^|[;&|(\s])((?:\S*\/)?[\w.-]+)((?:\s+-[A-Za-z]+)*)\s+-[ce]\s+(["'])([\s\S]*?)\3/g)) {
+    const k = kind(m[1]);
+    if (k) out.push({ shell: k === "shell", body: m[4] });
+  }
+  return out;
+}
+
 /** Why a shell command is refused, or undefined to let it run. */
 export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 0, cwd?: string): string | undefined {
   // NAME=$(...) keeps the output in a variable, out of the agent's sight (like loading .env): not a read.
@@ -595,6 +625,24 @@ export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 
     for (const m of withoutQuotedHeredocs(command).matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
       const why = checkCommand(m[1] ?? m[2], cfg, depth + 1);  // no cwd: its output feeds another command, so no hiding
       if (why) return why;
+    }
+  }
+  if (depth < 3 && cfg.guardCommands) {
+    for (const sc of inlineScripts(command)) {
+      if (sc.shell) {
+        const why = checkCommand(sc.body, cfg, depth + 1, cwd);
+        if (why) return why;
+      } else if (cfg.blockFiles) {
+        // file names in code are quoted strings: process.env or os.environ are not files
+        const file = [...sc.body.matchAll(/(["'`])([^"'`\n]{1,200})\1/g)].map((m) => m[2].trim())
+          .find((w) => namesSecret(w, cfg));
+        // printing the file as it is, or parsing it to use a value, stays fine (values are hidden in the output,
+        // as with cat); encoding them would get past the hiding
+        if (file && CODE_THAT_HIDES_VALUES.test(sc.body))
+          return `agentbudgie: inline code that opens ${file} and encodes its contents is blocked: ` +
+            "its values hold secrets and couldn't be found and hidden in what it prints. Read the file with a plain " +
+            "command, which hides the values, or use the variable by name.";
+      }
     }
   }
   const segs = segments(command);
