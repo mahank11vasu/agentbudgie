@@ -2,6 +2,8 @@
 // read it. It holds counts and fingerprints only, never prompts, replies or code, because it's what
 // the cache keeps on disk.
 
+import type { SignalCounts } from "./signals.js";
+
 export type Agent = "claude-code";
 
 export interface Tokens { input: number; output: number; cacheRead: number; cacheWrite: number }
@@ -32,6 +34,7 @@ export interface SessionRecord {
   end?: string;
   activeMinutes: number;  // time between lines, leaving out gaps longer than IDLE_GAP_MS
   counts: Counts;
+  signals: SignalCounts;
   fingerprint: Fingerprint;          // the most used value of each field, by replies
   mix: { models: Record<string, number>; versions: Record<string, number>; efforts: Record<string, number> };
 }

@@ -4,11 +4,12 @@ A local check-up for your coding agent. It reads the session logs your agents al
 
 No proxy, no account, no model calls. Nothing leaves your machine.
 
-**Status:** Step 1 in progress: it reads Claude Code logs and lists sessions with their fingerprint and raw counts. The signals and the report come next. See [docs/04-roadmap.md](docs/04-roadmap.md).
+**Status:** Step 2 in progress: it reads Claude Code logs and works out ten signals per session (read before edit, give-up phrases, done without proof, corrections, loops, ...). Baselines and the report come next. See [docs/04-roadmap.md](docs/04-roadmap.md).
 
 ```bash
 npm install && npm run build
 node build/src/cli.js sessions            # last 30 days, one line per session
+node build/src/cli.js sessions --signal read-before-edit   # the sessions behind one signal, worst first
 node build/src/cli.js sessions --days 7 --all --json
 ```
 

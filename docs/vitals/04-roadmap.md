@@ -29,6 +29,20 @@ One branch per step; each step merges only after review.
 - Each with tests on made-up logs, and the phrase lists in the repo.
 - **Done when:** on twenty real sessions, the signals match what a person reading them would say.
 
+**So far:**
+- All ten signals, `vitals sessions --signal <name>` (the sessions behind a number, worst first, with the counts it comes from), and 19 tests on made-up logs.
+- Checked against a month of real history (58 sessions, 187 subagent runs, 41,000 tool calls): every match of every signal was traced back to the lines that caused it and read. Each rule below was changed until what's left reads right.
+- Reading the whole month with the signals still takes about 6 seconds.
+
+**Found on the way** (first count → after the fixes, on the same month):
+- **Corrections, 106 → 40.** Many prompts open with "no" or "stop" as an answer or a pause ("no, hold it", "stop, we'll go on tomorrow"). Only clear forms count now. Some real corrections are missed (one that opens with "stop as the current one..."): fewer, surer counts are better for spotting a change.
+- **Give-up phrases, 11 → 1.** Most matches were quoted text (an email, this project's own docs) or fair hand-offs ("you'll need to sign in yourself"). The agent's own words only, and only giving up on the code.
+- **Done without proof, 108 of 132 → 10 of 25.** "I'll tell you when it's done" was read as a claim; a note written after the tests reset the proof; throwaway scripts in temp folders counted as project code; running the edited script wasn't seen as a check.
+- **Blind edits, 32 → 1.** Only the first command of a shell line was read, and relative paths used the session's first folder instead of the one the agent had moved to.
+- **Reads** first counted `npm test | tail` as reading a file. A command after a pipe reads output now, not a file.
+- **Edits undone, 44 → 36; loops, 18 → 15.** `git stash` (to check a clean tree) and waiting (sleep, polling, screenshots) were counted.
+- **Weakest signals on this history:** done without proof and give-up phrases happen a few times a month here, so they'll rarely have enough data to flag on their own. They may matter more for heavier coding use.
+
 ## Step 3: Baselines, flags and the report
 
 - Fingerprints, baselines, the flag rule, "not enough data", "what changed", the project check.
