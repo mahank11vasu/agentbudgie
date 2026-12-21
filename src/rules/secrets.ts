@@ -78,7 +78,8 @@ export function parseEnvFile(text: string): [string, string][] {
     const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/.exec(line);
     if (!m) continue;
     let v = m[2].trim();
-    if (/^(["']).*\1$/.test(v)) v = v.slice(1, -1);
+    const quoted = /^(["'])(.*?)\1(?:\s+#.*)?$/.exec(v);   // "value", or "value" # comment
+    if (quoted) v = quoted[2];
     else v = v.replace(/\s+#.*$/, "");
     out.push([m[1], v]);
   }
@@ -88,7 +89,20 @@ export function parseEnvFile(text: string): [string, string][] {
 function usableValue(v: string, strict: boolean): boolean {
   if (v.length < 8 || placeholder(v) || /\s/.test(v.trim()) && v.length < 20) return false;
   // a value under a name that doesn't say "secret" is only hidden if it really looks like a key
-  return !strict || (v.length >= 16 && /[0-9]/.test(v) && /[A-Za-z]/.test(v));
+  // (a link with no password in it, like redis://localhost:6379, is not a key)
+  return !strict || (v.length >= 16 && /[0-9]/.test(v) && /[A-Za-z]/.test(v) && !/^[a-z][a-z0-9+.-]*:\/\/[^@\s]*$/i.test(v));
+}
+
+// A name that clearly says "secret": it ends in PASSWORD, SECRET, TOKEN, API_KEY, SECRET_KEY...
+const CLEAR_SECRET_NAME = /(?:^|[_.-])(?:PASSWORD|PASSWD|PASSPHRASE|SECRET|TOKEN|API_?KEY|SECRET_?KEY(?:_?BASE)?|PRIVATE_?KEY|ACCESS_?KEY|CLIENT_?SECRET)$/i;
+
+/** A value in a .env file under a clearly secret name: hidden whatever it looks like (a passphrase of plain
+ * words too), unless it is an obvious placeholder, a flag or a number. Code and output keep the looser rule. */
+function usableUnderSecretName(v: string): boolean {
+  return v.length >= 8
+    && !/^(?:\$|<|%|\{)|^x{6,}|your[_-]|changeme|example|placeholder|dummy|redacted|\*{4,}/i.test(v)
+    && !/^(?:true|false|null|undefined|none|password|passwd|secret|token|api[_-]?key|default)$/i.test(v)   // a flag, or the word the name already says
+    && !/^\d+$/.test(v) && !/^(.)\1+$/.test(v);
 }
 
 /** The .env-style files a command names, as absolute paths (following cd, expanding globs), so their
@@ -126,7 +140,9 @@ export function knownValues(dirs: (string | undefined)[], env: NodeJS.ProcessEnv
     let text: string;
     try { text = readFileSync(p, "utf8"); } catch { continue; }
     if (text.length > 1_000_000) continue;
-    for (const [k, v] of parseEnvFile(text)) if (usableValue(v, !secretName(k))) vals.set(v, k);
+    for (const [k, v] of parseEnvFile(text)) {
+      if (CLEAR_SECRET_NAME.test(k) && secretName(k) ? usableUnderSecretName(v) : usableValue(v, !secretName(k))) vals.set(v, k);
+    }
   }
   return vals;
 }
