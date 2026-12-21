@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyCounts, type Agent } from "../src/record.js";
-import { compareData, compareSides, dayShift, partsOf, reportData, reportText, THRESHOLDS, whatChanged, type Unit } from "../src/report.js";
+import { compareData, compareSides, dayShift, sessionDays, partsOf, reportData, reportText, THRESHOLDS, whatChanged, type Unit } from "../src/report.js";
 import { emptySignals } from "../src/signals.js";
 import { quantile, resampledRates, seeded } from "../src/stats.js";
 
@@ -150,4 +150,10 @@ test("agents are kept apart in the report, and compare --agent puts two agents s
   assert.equal(c.groups.length, 1);
   assert.equal(c.groups[0].results!.find((r) => r.key === "toolErrors")!.status, "higher");
   assert.deepEqual(c.groups[0].changes, []);
+});
+
+test("session-days are counted in words that fit the number", () => {
+  assert.equal(sessionDays(1), "1 session-day");
+  assert.equal(sessionDays(0), "0 session-days");
+  assert.equal(sessionDays(30), "30 session-days");
 });

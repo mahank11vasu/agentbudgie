@@ -221,7 +221,7 @@ export function verdict(r: SignalResult, ids = true): string {
   switch (r.status) {
     case "context": return "for context";
     case "normal": return r.oneSession ? `normal (one session stood out${ids ? `: ${r.oneSession.slice(0, 8)}` : ""})` : "normal";
-    case "not-enough": return `not enough data (${r.slices} session-days)`;
+    case "not-enough": return `not enough data (${sessionDays(r.slices)})`;
     default: {
       const dir = r.status === "higher" ? "▲ higher" : "▼ lower";
       const pct = Number.isFinite(r.change!) ? ` ${Math.abs(Math.round(r.change! * 100))}%` : "";
@@ -292,6 +292,11 @@ export function reportData(units: Unit[], days: number, baselineDays: number, un
   return { window: [wFrom, dayShift(until, -1)], baseline: [bFrom, dayShift(wFrom, -1)], groups };
 }
 
+/** "1 session-day", "30 session-days". */
+export function sessionDays(n: number): string {
+  return `${n} session-day${n === 1 ? "" : "s"}`;
+}
+
 export function nice(day: string): string {
   return new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
@@ -307,7 +312,7 @@ export function reportText(d: ReportData): string {
   const out = [`This week (${nice(d.window[0])} – ${nice(d.window[1])}) against the ${nice(d.baseline[0])} – ${nice(d.baseline[1])} before it. Main sessions.`];
   if (!d.groups.length) return out.concat("", "No work in this window.").join("\n");
   for (const g of d.groups) {
-    out.push("", `${g.model}: ${g.slices} session-days this week, ${g.baseSlices} before.`);
+    out.push("", `${g.model}: ${sessionDays(g.slices)} this week, ${g.baseSlices} before.`);
     if (!g.results) {
       out.push(g.baseSlices < THRESHOLDS.minBaseSlices
         ? `  Not enough data to compare: it needs ${THRESHOLDS.minBaseSlices} session-days before and ${THRESHOLDS.minSlices} this week.`
@@ -353,7 +358,7 @@ export function compareText(d: CompareData): string {
   if (d.field === "agent") out.push("Two agents are rarely given the same work: read this as how each went for you, not which is better.");
   if (!d.groups.length) return out.concat("", `No model has session-days on both ${d.a} and ${d.b}.`).join("\n");
   for (const g of d.groups) {
-    out.push("", `${d.field === "model" || d.field === "agent" ? "" : `${g.model}: `}${g.slices} session-days on ${d.a}, ${g.baseSlices} on ${d.b}.`);
+    out.push("", `${d.field === "model" || d.field === "agent" ? "" : `${g.model}: `}${sessionDays(g.slices)} on ${d.a}, ${g.baseSlices} on ${d.b}.`);
     if (!g.results) {
       out.push(`  Not enough data: it needs ${THRESHOLDS.minSlices} session-days on ${d.a} and ${THRESHOLDS.minBaseSlices} on ${d.b}.`);
       continue;
