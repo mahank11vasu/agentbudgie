@@ -17,11 +17,11 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { readLines } from "../lines.js";
-import { bump, emptyCounts, IDLE_GAP_MS, topKey, UNKNOWN, type Counts, type SessionRecord, type Tokens } from "../record.js";
-import { closeTurn, newSignalState, noteCall, notePrompt, noteReplyText, noteResult, type Call, type SignalState } from "../signals.js";
+import { addCounts, bump, emptyCounts, IDLE_GAP_MS, localDay, topKey, UNKNOWN, type Counts, type SessionRecord, type Slice, type Tokens } from "../record.js";
+import { addSignals, closeTurn, emptySignals, newSignalState, noteCall, notePrompt, noteReplyText, noteResult, type Call, type SignalState } from "../signals.js";
 
 /** Raise this when what the reader counts changes: cached files are then read again from the start. */
-export const READER_VERSION = 2;
+export const READER_VERSION = 3;
 
 export interface ClaudeFile { file: string; id: string; kind: "main" | "subagent"; parent?: string }
 
@@ -34,7 +34,10 @@ export interface ClaudeState extends ClaudeFile {
   end?: string;
   lastMs?: number;
   activeMs: number;
-  counts: Counts;
+  counts: Counts;          // the current slice's counts (s.signals.sig is its signals)
+  slices: Record<string, StoredSlice>;
+  cur?: string;            // the current slice's key
+  fp?: { model: string; version: string; effort: string };   // the latest reply's
   models: Record<string, number>;
   versions: Record<string, number>;
   efforts: Record<string, number>;
@@ -68,8 +71,51 @@ export function findClaudeFiles(root: string): ClaudeFile[] {
   return out;
 }
 
+type StoredSlice = Omit<Slice, "activeMinutes"> & { activeMs: number };
+
 export function newClaudeState(f: ClaudeFile): ClaudeState {
-  return { ...f, v: READER_VERSION, activeMs: 0, counts: emptyCounts(), models: {}, versions: {}, efforts: {}, signals: newSignalState() };
+  return { ...f, v: READER_VERSION, activeMs: 0, counts: emptyCounts(), slices: {}, models: {}, versions: {}, efforts: {}, signals: newSignalState() };
+}
+
+const PENDING = "?";   // a slice before the session's first reply: its fingerprint isn't known yet
+
+/**
+ * Makes the slice for this day and the latest fingerprint the current one: counts go to it from now.
+ * A slice started before the first reply takes that reply's fingerprint.
+ */
+function enter(s: ClaudeState, day: string): void {
+  const fp = s.fp;
+  const key = fp ? `${day}|${fp.model}|${fp.version}|${fp.effort}` : `${day}|${PENDING}`;
+  if (key === s.cur && s.slices[key]) return;
+  const prev = s.cur ? s.slices[s.cur] : undefined;
+  if (prev && fp && prev.model === PENDING && prev.day === day) {
+    delete s.slices[s.cur!];
+    const into = s.slices[key];
+    if (into) {
+      addCounts(into.counts, prev.counts); addSignals(into.signals, prev.signals); into.activeMs += prev.activeMs;
+    } else {
+      s.slices[key] = { ...prev, model: fp.model, version: fp.version, effort: fp.effort };
+    }
+  } else if (!s.slices[key]) {
+    s.slices[key] = { day, model: fp?.model ?? PENDING, version: fp?.version ?? PENDING, effort: fp?.effort ?? PENDING,
+                      activeMs: 0, counts: emptyCounts(), signals: emptySignals() };
+  }
+  s.cur = key;
+  point(s);
+}
+
+/** Points the running counts at the current slice. Done again after the state comes back from the cache. */
+function point(s: ClaudeState): void {
+  const slice = s.cur ? s.slices[s.cur] : undefined;
+  if (!slice) return;
+  s.counts = slice.counts;
+  s.signals.sig = slice.signals;
+}
+
+function dayOf(s: ClaudeState, ts: unknown): string {
+  const ms = typeof ts === "string" ? Date.parse(ts) : NaN;
+  if (!Number.isNaN(ms)) return localDay(ms);
+  return s.cur ? s.slices[s.cur]?.day ?? UNKNOWN : UNKNOWN;
 }
 
 const READ_TYPES = new Set(["user", "assistant", "system"]);
@@ -78,6 +124,7 @@ const INTERRUPT = "[Request interrupted by user";
 
 /** Reads the file from `from` into the state; returns the offset to read on from next time. */
 export function readClaude(s: ClaudeState, from: number): number {
+  point(s);
   return readLines(s.file, from, (line) => takeLine(s, line));
 }
 
@@ -104,6 +151,12 @@ function take(s: ClaudeState, o: Entry): void {
     if (!s.cwd) s.cwd = o.cwd;
     s.here = o.cwd;
   }
+  const day = dayOf(s, o.timestamp);
+  if (o.type === "assistant" && o.message && o.message.model !== "<synthetic>" && (!s.open || s.open.id !== o.message.id || !o.message.id)) {
+    s.fp = { model: o.message.model || UNKNOWN, version: o.version || UNKNOWN,
+             effort: typeof o.effort === "string" && o.effort ? o.effort : UNKNOWN };
+  }
+  enter(s, day);
   clock(s, o.timestamp);
   if (o.type === "system") {
     if (o.subtype === "compact_boundary") s.counts.compactions++;
@@ -121,7 +174,10 @@ function clock(s: ClaudeState, ts: unknown): void {
   if (Number.isNaN(ms)) return;
   if (!s.start || ts < s.start) s.start = ts;
   if (!s.end || ts > s.end) s.end = ts;
-  if (s.lastMs !== undefined && ms > s.lastMs && ms - s.lastMs <= IDLE_GAP_MS) s.activeMs += ms - s.lastMs;
+  if (s.lastMs !== undefined && ms > s.lastMs && ms - s.lastMs <= IDLE_GAP_MS) {
+    s.activeMs += ms - s.lastMs;
+    if (s.cur && s.slices[s.cur]) s.slices[s.cur].activeMs += ms - s.lastMs;
+  }
   if (s.lastMs === undefined || ms > s.lastMs) s.lastMs = ms;
 }
 
@@ -227,11 +283,22 @@ function closeReply(s: ClaudeState): void {
 
 /** The session record for the state as read so far. Doesn't change the state. */
 export function claudeRecord(s: ClaudeState): SessionRecord {
-  const counts: Counts = { ...s.counts, toolCalls: { ...s.counts.toolCalls }, tokens: { ...s.counts.tokens } };
-  if (s.open) addTokens(counts.tokens, s.open.usage);
+  // Copies of the slices, with the reply and the turn still open counted into the current one.
+  const slices: Slice[] = Object.entries(s.slices).map(([key, x]) => {
+    const c = emptyCounts(); addCounts(c, x.counts);
+    const g = emptySignals(); addSignals(g, x.signals);
+    if (key === s.cur) {
+      if (s.open) addTokens(c.tokens, s.open.usage);
+      closeTurn(g, s.signals.turn);
+    }
+    return { day: x.day, model: x.model, version: x.version, effort: x.effort,
+             activeMinutes: Math.round(x.activeMs / 600) / 100, counts: c, signals: g };
+  }).filter((x) => x.model !== PENDING || x.counts.prompts > 0 || x.counts.replies > 0)
+    .sort((a, b) => a.day.localeCompare(b.day));
+  const counts = emptyCounts();
+  const signals = emptySignals();
+  for (const x of slices) { addCounts(counts, x.counts); addSignals(signals, x.signals); }
   const cwd = s.cwd ?? "";
-  const signals = { ...s.signals.sig, giveUp: { ...s.signals.sig.giveUp } };
-  closeTurn(signals, s.signals.turn);   // the turn still open counts as it stands
   return {
     agent: "claude-code", id: s.id, kind: s.kind, parent: s.parent, file: s.file,
     project: cwd ? basename(cwd) || cwd : UNKNOWN,
@@ -242,5 +309,6 @@ export function claudeRecord(s: ClaudeState): SessionRecord {
     signals,
     fingerprint: { model: topKey(s.models), version: topKey(s.versions), effort: topKey(s.efforts) },
     mix: { models: { ...s.models }, versions: { ...s.versions }, efforts: { ...s.efforts } },
+    slices,
   };
 }

@@ -49,6 +49,18 @@ One branch per step; each step merges only after review.
 - `vitals report`, `vitals compare`.
 - **Done when:** on real history it flags at least one known version or model change and stays quiet on quiet weeks; thresholds adjusted and written down.
 
+**So far:**
+- `vitals report` and `vitals compare`, the flag rule and its thresholds (written down in [02 · How it works](02-how-it-works.md#baselines-and-flags)), and 9 more tests (28 in all).
+- Run on every week of real history (16 model-weeks, Oct to Dec) as if it were "this week":
+  - **The known change is flagged.** The week the effort level went from medium to high (97% of the work that week, 4% before), tool errors were 93% higher, and the report names the effort change as what changed. `vitals compare --effort high medium` over the whole history agrees (51% more tool errors on high), and says the high-effort days were all on two CLI versions, so the version may be part of it.
+  - **Quiet weeks stay quiet:** 13 of 16 model-weeks have no flag. The other two flags are "better" (fewer tool errors), each in a week a new CLI version arrived.
+
+**Found on the way:**
+- **Whole sessions are too few to compare** (58 a month, some lasting days), so the unit became the session-day, which also splits a session when the model or effort changes partway.
+- **Most signals are rare events,** so a median of session-days is 0 almost every week. The value is the pooled rate, and the usual range comes from resampling the baseline at this week's size.
+- **First run: 9 flags in 16 model-weeks,** most "+∞%" against a baseline of zero (one loop, one give-up). A flag now needs 3 events behind it: 6 flags.
+- **Several of those came from one session** (a run of loops, a batch of undone edits). Leaving out the session that moves the value most now has to keep the change: 3 flags, and the single sessions are named instead.
+
 ## Step 4: More agents
 
 - Codex, Gemini CLI, Antigravity CLI readers.

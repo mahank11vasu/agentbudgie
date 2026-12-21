@@ -41,6 +41,13 @@ export function emptySignals(): SignalCounts {
            doneUnchecked: 0, doneAfterFail: 0, checks: 0, checkFails: 0, corrections: 0, loops: 0, undone: 0 };
 }
 
+export function addSignals(a: SignalCounts, b: SignalCounts): void {
+  for (const k of Object.keys(b) as Array<keyof SignalCounts>) {
+    if (k === "giveUp") for (const [id, n] of Object.entries(b.giveUp)) a.giveUp[id] = (a.giveUp[id] ?? 0) + n;
+    else a[k] += b[k];
+  }
+}
+
 export function newSignalState(): SignalState {
   return { sig: emptySignals(), known: {}, editPairs: {}, pending: {}, turn: freshTurn(), run: 0 };
 }
