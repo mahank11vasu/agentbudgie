@@ -2,7 +2,7 @@
 
 ## The problem
 
-People who use coding agents every day keep saying the same thing: "it got worse this week". It reads less before it edits, it gives up sooner, it says "done" when it isn't, it needs more correcting. Sometimes they're right, and a model, a CLI release or a default setting really did change. Sometimes it's their own work that changed. Today almost nobody can tell which.
+People who use coding agents every day keep saying the same thing: "it got worse this week". It edits files it hasn't looked at, it gives up sooner, it says "done" when it isn't, it needs more correcting. Sometimes they're right, and a model, a CLI release or a default setting really did change. Sometimes it's their own work that changed. Today almost nobody can tell which.
 
 - **Vendor evals don't see it.** They run fixed test sets. A change that only shows up on real, messy work can slip through, and has before.
 - **Public trackers test someone else's work.** A daily panel of fixed questions says whether the model changed on those questions. It doesn't say whether your agent got worse on your code.
