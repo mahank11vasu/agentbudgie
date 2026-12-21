@@ -38,7 +38,7 @@ export function selfTest(): string[] {
   if (!checkCommand("cat .env | base64", cfg, 0, "/x")) fails.push("cat .env | base64 was not blocked");
   if (!checkCommand("printenv", cfg)) fails.push("printenv was not blocked");
   if (checkCommand("cat .env.example", cfg)) fails.push("cat .env.example was blocked");
-  if (!checkCall("Read", { file_path: "/x/.env" }, "/x", () => new Map(), cfg)) fails.push("reading .env was not blocked");
+  if (!checkCall("Read", { file_path: "/x/id_rsa" }, "/x", () => new Map(), cfg)) fails.push("reading a private key was not blocked");
   const key = "gh" + "p_" + "0123456789abcdefghijABCDEFGHIJ012345";
   if (hideInText(`t=${key}`, new Map()).text.includes(key)) fails.push("a GitHub token was not hidden");
   return fails;

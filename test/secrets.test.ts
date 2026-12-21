@@ -100,7 +100,9 @@ test("secrets: a tool's output keeps its shape; images are left alone", () => {
 
 test("secrets: file tools, Grep and Glob", () => {
   const vals = () => new Map<string, string>();
-  assert.ok(checkCall("Read", { file_path: "/p/.env" }, "/p", vals, SEC));
+  assert.equal(checkCall("Read", { file_path: "/p/.env" }, "/p", vals, SEC), undefined);  // hidden, not refused
+  assert.ok(checkCall("Read", { file_path: "/p/.env" }, "/p", vals, { ...SEC, envFiles: "block" }));
+  assert.ok(checkCall("Read", { file_path: "/p/deploy.pem" }, "/p", vals, SEC));
   assert.ok(checkCall("Edit", { file_path: "/p/.env.local", old_string: "a", new_string: "b" }, "/p", vals, SEC));
   assert.equal(checkCall("Write", { file_path: "/p/.env", content: "PORT=1" }, "/p", vals, SEC), undefined);
   assert.equal(checkCall("Read", { file_path: "/p/.env.example" }, "/p", vals, SEC), undefined);
@@ -108,8 +110,8 @@ test("secrets: file tools, Grep and Glob", () => {
   assert.ok(checkCall("Grep", { pattern: "KEY", glob: ".env*" }, "/p", vals, SEC));
   assert.equal(checkCall("Grep", { pattern: ".env", path: "/p/src" }, "/p", vals, SEC), undefined);
   assert.equal(checkCall("Glob", { pattern: "**/.env" }, "/p", vals, SEC), undefined);
-  assert.equal(checkCall("Read", { file_path: "/p/.env" }, "/p", vals, { ...SEC, enabled: false }), undefined);
-  assert.equal(checkCall("Read", { file_path: "/p/.env" }, "/p", vals, { ...SEC, blockFiles: false }), undefined);
+  assert.equal(checkCall("Read", { file_path: "/p/id_rsa" }, "/p", vals, { ...SEC, enabled: false }), undefined);
+  assert.equal(checkCall("Read", { file_path: "/p/id_rsa" }, "/p", vals, { ...SEC, blockFiles: false }), undefined);
   assert.equal(checkCommand("echo $GITHUB_TOKEN", { ...SEC, guardCommands: false }), undefined);
 });
 
@@ -143,6 +145,19 @@ test("secrets: a commit that would record a key or a secret file is refused, a c
   writeFileSync(join(dir, ".env"), "A=1\n");
   g("add", "-f", ".env");
   assert.match(checkCommit("git add . && git commit -m x", dir, new Map(), SEC) ?? "", /includes \.env/);
+  // staged by the same command (the live test found this): git add x && git commit
+  g("rm", "-q", "--cached", ".env");
+  writeFileSync(join(dir, ".gitignore"), ".env\n");
+  g("add", ".gitignore"); g("commit", "-q", "-m", "ignore");
+  writeFileSync(join(dir, "config.ts"), `export const t = "${GH}";\n`);
+  assert.match(checkCommit("git add config.ts && git commit -m c", dir, new Map(), SEC) ?? "", /github-token/);
+  assert.match(checkCommit("git add -A && git commit -m c", dir, new Map(), SEC) ?? "", /github-token/);
+  assert.match(checkCommit(`cd ${dir} && git add . && git commit -m c`, "/", new Map(), SEC) ?? "", /github-token/);
+  assert.equal(checkCommit("git add app.js && git commit -m c", dir, new Map(), SEC), undefined);
+  g("add", "config.ts"); g("commit", "-q", "-m", "seed");
+  writeFileSync(join(dir, "config.ts"), `export const t = "${STRIPE}";\n`);
+  assert.match(checkCommit("git commit config.ts -m 'named path'", dir, new Map(), SEC) ?? "", /stripe-key/);
+  g("checkout", "-q", "config.ts");
   // the value of a secret from .env, with no known format
   g("rm", "-q", "--cached", ".env");
   writeFileSync(join(dir, "app.js"), "const k = 'q7Lm2pZx9Rt4vBn8';\n");
@@ -153,9 +168,9 @@ test("secrets: a commit that would record a key or a secret file is refused, a c
 test("secrets: Claude Code: a secret file read is refused and counted; a key in Bash and Read output is hidden in place", () => {
   const dir = setup();
   const base = { session_id: "sec1", cwd: dir };
-  const denied = runHook({ ...base, hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: join(dir, ".env") } }) as any;
+  const denied = runHook({ ...base, hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: join(dir, "id_rsa") } }) as any;
   assert.equal(denied.hookSpecificOutput.permissionDecision, "deny");
-  assert.match(denied.hookSpecificOutput.permissionDecisionReason, /holds secrets/);
+  assert.match(denied.hookSpecificOutput.permissionDecisionReason, /holds a key or credentials/);
   const bash = runHook({ ...base, hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "./deploy.sh" },
     tool_response: { stdout: `using ${GH}\nok`, stderr: "", interrupted: false, isImage: false } }) as any;
   const o = bash.hookSpecificOutput.updatedToolOutput;

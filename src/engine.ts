@@ -114,7 +114,8 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
   let vals: Map<string, string> | undefined;
   // the values of secret variables, and of .env files here or named by the command, to hide in output
   const values = () => (vals ??= knownValues([session.cwd, s.projectDir], process.env,
-    ev.kind !== "prompt" && "input" in ev ? mentionedFiles(String((ev.input as { command?: unknown } | undefined)?.command ?? ""), session.cwd, sec) : []));
+    ev.kind !== "prompt" && "input" in ev ? mentionedFiles(String((ev.input as { command?: unknown } | undefined)?.command ?? ""), session.cwd, sec,
+      (ev.input as { file_path?: unknown } | undefined)?.file_path as string | undefined) : []));
   const caught = (k: "blocked" | "hidden") => { (s.secrets ??= { blocked: 0, hidden: 0 })[k]++; };
   // keep secrets out of what's saved for the save point too
   const clean = (text: string | undefined) => (text && sec.enabled ? hideInText(text, values()).text : text);

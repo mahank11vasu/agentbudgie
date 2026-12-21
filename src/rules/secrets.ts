@@ -93,8 +93,10 @@ function usableValue(v: string, strict: boolean): boolean {
 
 /** The .env-style files a command names, as absolute paths (following cd, expanding globs), so their
  * values can be hidden in its output. Includes files named inside scripts (open('/srv/app/.env')). */
-export function mentionedFiles(command: string, cwd: string | undefined, cfg: Config["secrets"] = DEFAULT_SECRETS): string[] {
+export function mentionedFiles(command: string, cwd: string | undefined, cfg: Config["secrets"] = DEFAULT_SECRETS,
+                               filePath?: string): string[] {
   const out = new Set<string>();
+  if (filePath && envLike(filePath, cfg)) out.add(resolve(cwd ?? "/", expandHome(filePath)));
   let dir = cwd;
   for (const seg of segments(command)) {
     const { cmd, args } = commandWord(seg.words);
@@ -376,7 +378,11 @@ function secretRefs(word: string): string[] {
   return out;
 }
 
-const fileMsg = (f: string) =>
+const fileMsg = (f: string) => !ENV_LIKE.test(basename(f.replace(/^.*:/, "")))
+  ? `agentbudgie: ${f} holds a key or credentials, so showing it is blocked. Tools that use it without printing it ` +
+    "still work (ssh -i, a signing tool, --key-file). If its contents are really needed, ask the user."
+  : envFileMsg(f);
+const envFileMsg = (f: string) =>
   `agentbudgie: ${f} holds secrets, so reading it is blocked. To see which settings exist, read an example file ` +
   "(such as .env.example) or ask the user. To use a value, load the file into the command (source .env, " +
   "--env-file .env) or reference the variable ($NAME), without printing it.";
@@ -502,7 +508,7 @@ function fileReadBy(cmd: string, args: string[], inputs: string[], cfg: Config["
   const hideable = (w: string) => hide && (masked ? /^(?:e|f)?grep$|^rg$|^cat$/.test(cmd) :
     cfg.envFiles === "hide" && !/[$`]/.test(w) && verbatim(cmd, args)) && envLike(w, cfg);
   const f = !LOADERS.has(cmd) && !INTERPRETERS.test(cmd) ? inputs.find((a) => namesSecret(a, cfg)) : undefined;
-  if (f && !hideable(f)) return fileMsg(f);
+  if (f && !hideable(f)) return cfg.envFiles === "hide" && envLike(f, cfg) ? changedMsg(f) : fileMsg(f);
   if (!READERS.has(cmd)) return undefined;
   if (cmd === "wc" || cmd === "look") return undefined;  // counts and lookups show no values
   if ((cmd === "sed" || cmd === "gsed") && args.some((a) => /^(?:-i|--in-place)/.test(a))) return undefined;
@@ -520,7 +526,7 @@ function fileReadBy(cmd: string, args: string[], inputs: string[], cfg: Config["
   if ((cmd === "awk" || cmd === "gawk" || cmd === "mawk" || cmd === "sed" || cmd === "gsed") && !args.some((a) => a === "-f")) files = plain.slice(1);
   if (cmd === "openssl") files = args.filter((_, i) => /^-(?:in|inkey|key)$/.test(args[i - 1] ?? ""));
   const hit = files.find((a) => namesSecret(a, cfg) && !hideable(a));
-  return hit ? fileMsg(hit) : undefined;
+  return hit ? (cfg.envFiles === "hide" && envLike(hit, cfg) ? changedMsg(hit) : fileMsg(hit)) : undefined;
 }
 
 /** Where a segment's output goes: "unchanged" (to the agent as is, maybe through filters that keep
@@ -533,6 +539,13 @@ function pipedSafely(segs: Segment[], k: number): "unchanged" | "masked" | "chan
   }
   return "unchanged";
 }
+
+// a .env read that could have been let through, but its output is changed or goes somewhere it can't be checked
+const changedMsg = (f: string) =>
+  `agentbudgie: ${f} holds secrets. A plain read (cat ${f}, grep NAME ${f}) is fine: agentbudgie hides the secret ` +
+  "values in what it prints. This command changes or cuts the output (encoding, part of a line, a rewrite), sends it " +
+  "into another command, or reads a file whose folder isn't known, so the values couldn't be found and hidden. " +
+  "Use a plain read, or the variable by name ($NAME).";
 
 /** Why a shell command is refused, or undefined to let it run. */
 export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 0, cwd?: string): string | undefined {
@@ -606,34 +619,75 @@ function addedLines(diff: string): string {
   return diff.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1)).join("\n");
 }
 
-/** Why a git commit or push is refused: a secret file or a key in what it would record or send. */
+/** The text of new, untracked files git would add under these paths (capped). */
+function untrackedText(dir: string, paths: string[]): { names: string[]; text: string } {
+  const list = git(dir, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...(paths.length ? paths : ["."])]);
+  const names = (list ?? "").split("\0").filter(Boolean).slice(0, 300);
+  let text = "";
+  for (const n of names) {
+    if (text.length > 4_000_000) break;
+    try {
+      const t = readFileSync(join(dir, n), "utf8");
+      if (t.length < 1_000_000 && !t.includes("\0")) text += `${t}\n`;
+    } catch { /* a folder or unreadable */ }
+  }
+  return { names, text };
+}
+
+const COMMIT_VALUE_FLAGS = new Set(["-m", "--message", "-F", "--file", "-C", "-c", "--reuse-message", "--reedit-message",
+  "--author", "--date", "--fixup", "--squash", "-t", "--template", "--cleanup", "--trailer"]);
+
+/** Why a git commit or push is refused: a secret file or a key in what it would record or send.
+ * Files a `git add` earlier in the same command will stage count too. */
 export function checkCommit(command: string, cwd: string | undefined, values: Map<string, string>,
                             cfg: Config["secrets"]): string | undefined {
   if (!cfg.guardCommits || !cwd) return undefined;
+  let dir: string | undefined = cwd;
+  const adds: { dir: string; paths: string[] }[] = [];
   for (const seg of segments(command)) {
     const { cmd, args } = commandWord(seg.words);
-    if (cmd !== "git") continue;
-    let dir = cwd;
+    if (cmd === "cd" || cmd === "pushd") { dir = cdTo(dir, args); continue; }
+    if (cmd !== "git" || dir === undefined) continue;
+    let gdir = dir;
     let i = 0;
-    for (; i < args.length && args[i].startsWith("-"); i++) if (args[i] === "-C" && args[i + 1]) dir = resolve(cwd, args[++i]);
+    for (; i < args.length && args[i].startsWith("-"); i++) if (args[i] === "-C" && args[i + 1]) gdir = resolve(dir, args[++i]);
     const sub = args[i];
-    let files: string | undefined;
-    let diff: string | undefined;
+    const rest = args.slice(i + 1);
+    if (sub === "add") {
+      const all = rest.some((a) => /^-(?:A|-all|u|-update)$/.test(a));
+      const paths = rest.filter((a) => !a.startsWith("-"));
+      adds.push({ dir: gdir, paths: all || paths.includes(".") ? [] : paths });
+      continue;
+    }
+    let names: string[] = [];
+    let added = "";
     if (sub === "commit") {
-      const all = args.slice(i + 1).some((a) => a === "--all" || /^-[a-zA-Z]*a[a-zA-Z]*$/.test(a));
-      files = git(dir, ["diff", "--name-only", all ? "HEAD" : "--cached"]);
-      diff = git(dir, ["diff", "--no-color", "--no-ext-diff", "-U0", all ? "HEAD" : "--cached"]);
+      const all = rest.some((a) => a === "--all" || /^-[a-zA-Z]*a[a-zA-Z]*$/.test(a));
+      // git commit <paths> commits those files as they are now
+      const named = rest.filter((a, k) => !a.startsWith("-") && !COMMIT_VALUE_FLAGS.has(rest[k - 1] ?? ""));
+      const ranges: string[][] = [[all ? "HEAD" : "--cached"]];
+      if (named.length) ranges.push(["HEAD", "--", ...named]);
+      for (const a of adds.filter((x) => x.dir === gdir)) ranges.push(a.paths.length ? ["HEAD", "--", ...a.paths] : ["HEAD"]);
+      for (const r of ranges) {
+        names.push(...(git(gdir, ["diff", "--name-only", ...r]) ?? "").split("\n"));
+        added += addedLines(git(gdir, ["diff", "--no-color", "--no-ext-diff", "-U0", ...r]) ?? "") + "\n";
+      }
+      for (const a of adds.filter((x) => x.dir === gdir)) {
+        const u = untrackedText(gdir, a.paths);
+        names.push(...u.names);
+        added += u.text;
+      }
     } else if (sub === "push") {
       // what the push would send: commits not yet on the upstream branch (no upstream: not checked)
-      if (git(dir, ["rev-parse", "--abbrev-ref", "@{u}"]) === undefined) continue;
-      files = git(dir, ["diff", "--name-only", "@{u}...HEAD"]);
-      diff = git(dir, ["diff", "--no-color", "--no-ext-diff", "-U0", "@{u}...HEAD"]);
+      if (git(gdir, ["rev-parse", "--abbrev-ref", "@{u}"]) === undefined) continue;
+      names = (git(gdir, ["diff", "--name-only", "@{u}...HEAD"]) ?? "").split("\n");
+      added = addedLines(git(gdir, ["diff", "--no-color", "--no-ext-diff", "-U0", "@{u}...HEAD"]) ?? "");
     } else continue;
-    const f = files?.split("\n").find((x) => x && secretFile(x, cfg));
+    const f = names.find((x) => x && secretFile(x, cfg));
     if (f) return `agentbudgie: this ${sub} includes ${f}, which holds secrets. Unstage it (git rm --cached ${f}), ` +
       "add it to .gitignore, and ask the user before going on.";
-    const h = diff ? hideInText(addedLines(diff), values) : undefined;
-    if (h?.hits.length) return `agentbudgie: this ${sub} would record a secret (${[...new Set(h.hits)].join(", ")}). ` +
+    const h = hideInText(added, values);
+    if (h.hits.length) return `agentbudgie: this ${sub} would record a secret (${[...new Set(h.hits)].join(", ")}). ` +
       "Move it to an environment variable or an ignored .env file, and ask the user before going on: once pushed, a key must be replaced.";
   }
   return undefined;
@@ -654,7 +708,9 @@ export function checkCall(tool: string, input: unknown, cwd: string | undefined,
   if (!cfg.blockFiles) return undefined;
   const paths = [i.file_path, i.notebook_path, ...(Array.isArray(i.file_paths) ? i.file_paths : [])];
   if (FILE_TOOLS.has(tool)) {
-    const f = paths.find((p): p is string => typeof p === "string" && secretFile(p, cfg));
+    // reading a .env is like cat .env: let through, with its values hidden in the output
+    const hide = (p: string) => (tool === "Read" || tool === "NotebookRead") && cfg.envFiles === "hide" && envLike(p, cfg);
+    const f = paths.find((p): p is string => typeof p === "string" && secretFile(p, cfg) && !hide(p));
     if (f) return fileMsg(basename(f));
   }
   // Grep shows the lines it finds; Glob only lists names, so it's not checked
