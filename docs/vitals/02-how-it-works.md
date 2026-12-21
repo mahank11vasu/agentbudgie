@@ -31,20 +31,20 @@ The tool-name mapping and much of the reading code already exist in agentbudgie 
 
 ## Signals (first set)
 
-Per session, then summed per day and week. Each has a short, fixed definition:
+Per session, then summed per day and week. Each has a short, fixed definition; the phrase and command lists are in [src/phrases.ts](../src/phrases.ts), in plain sight.
 
 | Signal | Definition | Why it matters |
 |---|---|---|
-| **Read before edit** | read calls (Read, Grep, Glob, and shell reads such as cat, head, grep, sed -n) per edit call | the best-known sign of an agent that stopped looking before it changes code |
-| **Blind edits** | share of edits to a file the session never read first | the same, per file |
-| **Give-up phrases** | replies with a phrase from a public list ("for now, I'll simplify", "skip this test", "beyond the scope", "you may need to") per 100 replies | an agent that settles for less |
-| **Done without proof** | final replies that claim success while the last test or build command after the last edit failed, or none ran | "all done" that isn't |
-| **Interrupts** | times the user stopped the agent, per hour of work | the user saw it going wrong |
-| **Corrections** | prompts that open with a correction ("no,", "that's wrong", "you didn't", "revert") per 10 prompts | the user had to fix its course |
+| **Read before edit** | read calls per edit call. Reads: Read, Grep, Glob, and shell commands that show or search files (cat, head, grep, sed -n, git diff, ...), anywhere in a shell line but not after a pipe. Edits: Edit, MultiEdit, Write, NotebookEdit | the best-known sign of an agent that stopped looking before it changes code |
+| **Blind edits** | share of edits (not new-file writes) to a file the session hadn't read or written before. A file counts as read by its full path (following `cd` in shell lines) or by its name | the same, per file. Near zero for Claude Code, which refuses to edit a file it hasn't read; it matters more for other agents |
+| **Give-up phrases** | replies with a phrase from the list ("for now I'll skip", "let me simplify", "skip this failing test", "as a workaround", ...) per 100 replies. Only the agent's own words: quotes, code and `>` lines are taken out first | an agent that settles for less |
+| **Done without proof** | of the turns that changed project code and ended by saying the work is done, the share where no test, build, type check or lint ran after the last code edit, or the last one failed. Running the edited file itself (`node fix.js`) counts as a check. Docs, notes and scratch folders don't count as code. "I'll tell you when it's done" isn't a claim | "all done" that isn't |
+| **Interrupts** | times the user stopped the agent, per hour of active time | the user saw it going wrong |
+| **Corrections** | prompts that open with a clear correction ("you didn't", "I said", "why did you", "that's wrong", "nope", "revert") per 10 prompts. A plain "no" or "stop" isn't counted: it's usually an answer or a pause | the user had to fix its course |
 | **Tool errors** | failed tool calls per 100 calls | sloppier calls |
-| **Loops** | the same call, or the same failing command, 3+ times in a row (agentbudgie's matching) | stuck |
-| **Edits undone** | edits reverted or rewritten within the same session | wasted work |
-| **Work per prompt** | tool calls and tokens per prompt | context for the rest, never flagged on its own |
+| **Loops** | runs of the same call 3 or more times in a row (each run counted once), per 100 calls. Waiting and looking (sleep, polling, screenshots) don't count | stuck |
+| **Edits undone** | share of edits that put back what an earlier edit took out, plus `git checkout --`, `git restore` and `git reset --hard`. Not `git stash` (agents stash to check a clean tree) | wasted work |
+| **Work per prompt** | tool calls per prompt | context for the rest, never flagged on its own |
 
 ## Baselines and flags
 
@@ -66,4 +66,4 @@ vitals card                              numbers only, safe to share
 
 ## Privacy
 
-Session records stay in memory or in a cache under `~/.vitals/`. The cache holds, per log file, its path, how far it was read, the session's working folder, and its counts and fingerprints: not prompts, replies or code. `vitals card` prints numbers and fingerprint fields only.
+Session records stay in memory or in a cache under `~/.vitals/`. The cache holds, per log file, its path, how far it was read, the session's working folder, its counts and fingerprints, and short hashes of the files and calls it has seen (to tell a read file from an unread one, and a repeated call from a new one): not prompts, replies, file names or code. `vitals card` prints numbers and fingerprint fields only.

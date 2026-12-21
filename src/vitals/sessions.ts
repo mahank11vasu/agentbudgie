@@ -1,8 +1,61 @@
 // `vitals sessions`: one line per session with its fingerprint and raw counts, to check by hand.
 import { totalToolCalls, type SessionRecord } from "./record.js";
+import { SIGNAL_NAMES, signalValues, type SignalValues } from "./signals.js";
 import type { ScanStats } from "./scan.js";
 
 export interface SessionsOptions { all?: boolean; sinceMs?: number }
+
+export type SignalKey = keyof SignalValues;
+
+/** "blind-edits" -> "blindEdits"; undefined if there's no such signal. */
+export function signalKey(name: string): SignalKey | undefined {
+  const k = name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase()) as SignalKey;
+  return k in SIGNAL_NAMES ? k : undefined;
+}
+
+export function signalOptions(): string {
+  return Object.keys(SIGNAL_NAMES).map((k) => k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())).join(", ");
+}
+
+export function valuesOf(r: SessionRecord): SignalValues {
+  return signalValues(r.signals, { prompts: r.counts.prompts, replies: r.counts.replies, toolCalls: totalToolCalls(r.counts),
+    toolErrors: r.counts.toolErrors, interrupts: r.counts.interrupts, activeMinutes: r.activeMinutes });
+}
+
+/** Where a value comes from, as "n / d". */
+function basisOf(k: SignalKey, r: SessionRecord): string {
+  const g = r.signals, c = r.counts, calls = totalToolCalls(c);
+  switch (k) {
+    case "readBeforeEdit": return `${g.reads} reads / ${g.edits} edits`;
+    case "blindEdits": return `${g.blindEdits} / ${g.edits} edits`;
+    case "giveUp": return `${g.giveUpReplies} / ${c.replies} replies` +
+      (Object.keys(g.giveUp).length ? ` (${Object.entries(g.giveUp).map(([id, n]) => `${id} ${n}`).join(", ")})` : "");
+    case "doneWithoutProof": return `${g.doneUnchecked} unchecked + ${g.doneAfterFail} after a failed check / ${g.doneClaims} "done"`;
+    case "interrupts": return `${c.interrupts} in ${Math.round(r.activeMinutes)} min`;
+    case "corrections": return `${g.corrections} / ${c.prompts} prompts`;
+    case "toolErrors": return `${c.toolErrors} / ${calls} calls`;
+    case "loops": return `${g.loops} / ${calls} calls`;
+    case "editsUndone": return `${g.undone} / ${g.edits} edits`;
+    case "workPerPrompt": return `${calls} calls / ${c.prompts} prompts`;
+  }
+}
+
+/** Sessions that have a value for the signal, worst first (fewest reads per edit; most of the rest). */
+export function bySignal(rows: SessionRecord[], k: SignalKey): Array<{ r: SessionRecord; value: number }> {
+  const low = k === "readBeforeEdit";
+  return rows.map((r) => ({ r, value: valuesOf(r)[k] }))
+    .filter((x): x is { r: SessionRecord; value: number } => x.value !== undefined)
+    .sort((a, b) => (low ? a.value - b.value : b.value - a.value));
+}
+
+export function signalTable(rows: Array<{ r: SessionRecord; value: number }>, k: SignalKey): string {
+  const head = ["started", "model", "version", "effort", SIGNAL_NAMES[k], "from", "project", "session"];
+  const body = rows.map(({ r, value }) => [localTime(r.start), r.fingerprint.model.replace(/^claude-/, ""), r.fingerprint.version,
+    r.fingerprint.effort, value.toFixed(2), basisOf(k, r), r.project, r.id.slice(0, 8)]);
+  const width = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i].length)));
+  const line = (cells: string[]) => cells.map((c, i) => (i === cells.length - 1 ? c : i === 4 ? c.padStart(width[i]) : c.padEnd(width[i]))).join("  ").trimEnd();
+  return [line(head), ...body.map(line)].join("\n");
+}
 
 /** The sessions to show, oldest first. Subagents only with `all`. */
 export function pickSessions(records: SessionRecord[], o: SessionsOptions): SessionRecord[] {
