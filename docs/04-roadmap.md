@@ -82,6 +82,35 @@ Coding agents read `.env` files, print keys into tool output and sometimes commi
 - **So far:** built on all four agents; 87 tests pass. Live runs on Claude Code and Antigravity CLI: `.env` and source files came back with the values hidden (Bash and Read output alike), key files, `printenv` and `cat .env | base64` were refused, a `git add … && git commit` holding a key was refused, and no fake value appeared in the agent's reply. Replayed on a week of real use (41,552 tool calls): the first version would have refused 2.8% of them, nearly all wrongly; after the fixes below it refuses 0.14% (60), each a read that would have printed a value or part of one.
 - **Found on the way:** heredoc text was read as commands; a plain `*` was taken to match `.env`; grep patterns were taken for file names; scripts that load `.env` to do their work were refused; agents often strip values themselves (`grep NAME .env | sed 's/=.*/=<set>/'`), which is now let through; the key id in a signed download link (`X-Amz-Credential=`) is an id, not a secret, and hiding it broke the link; `tokenAmount = …` and `process.env.X` looked like secret assignments; and the live run showed `git add x && git commit` slipped past a check of what was already staged.
 
+## Accuracy
+
+How often each rule steps in when it should, and lets a call through when it should. `npm run accuracy` prints the table from [test/accuracy/](../test/accuracy/): 556 hand-labelled cases, each marked "should step in" or "should let through" (secrets in output, `.env` values, commands, file tools, commits, loops, repeat failures, re-reads, big output). A wrong stop is a false positive, a miss is a false negative; precision is stops that were right out of all stops, recall is stops made out of stops that were due. The tests fail if a case marked as a known gap starts passing, so the gap list can't go stale.
+
+| Rule | Cases | Before: wrong stops / misses | After: wrong stops / misses | Precision, recall (after) |
+|---|---|---|---|---|
+| Secrets: hide in output | 171 | 7 / 18 | 1 / 13 | 98.8%, 86.0% |
+| Secrets: `.env` and environment values | 59 | 3 / 9 | 1 / 2 | 96.6%, 93.3% |
+| Secrets: refuse commands | 161 | 14 / 18 | 5 / 16 | 94.0%, 83.2% |
+| Secrets: refuse file tools | 23 | 0 / 0 | 0 / 0 | 100%, 100% |
+| Secrets: refuse commits | 28 | 1 / 0 | 0 / 0 | 100%, 100% |
+| Loop | 28 | 3 / 0 | 0 / 0 | 100%, 100% |
+| Repeat failure | 20 | 0 / 1 | 0 / 1 | 100%, 90.0% |
+| Re-read | 31 | 0 / 2 | 0 / 2 | 100%, 85.7% |
+| Big output | 35 | 0 / 1 | 0 / 0 | 100%, 100% |
+| **All** | **556** | **28 / 49** (479 right) | **7 / 34** (515 right) | |
+
+"Before" is the rules as of the secrets guard (Step 7), run against the same final cases. The cases are not a sample of real use, so the numbers say where the rules are weak, not how often they fail in practice. Fixed because the cases showed them:
+
+- A password in a URL with no user name and the `SECRET_KEY`/`SECRET_KEY_BASE` names are now caught; pagination cursors (`continuation_token`) and placeholder keys such as `ghp_xxxx…` are no longer hidden.
+- In a `.env` file, a value under a name that clearly says secret (`…PASSWORD`, `…PASSPHRASE`, `…SECRET`, `…TOKEN`, `…API_KEY`) is hidden unless it is an obvious placeholder, so a passphrase of plain words is hidden too; a quoted value with a trailing comment is read; a plain link with no password is not taken for a key.
+- A `.env` fed into `curl` or `nc` with `<` is refused; loading one with `export $(…)` or `eval "$(…)"`, text in a quoted heredoc, and a `sed` rewrite from one secret file into another are let through.
+- Waiting with `sleep` or `watch` is not a loop; a cut of big output no longer splits an emoji.
+- The replay counted a command issued in the same reply as a read as coming after it, which flagged re-reads that a live check would have let through.
+
+Replayed on real history (counts only): over 30 days (about 63,500 tool calls) the loop rule would have stopped 0 times, the repeat-failure rule 5 (all deliberate), and the re-read rule 2 (both images rewritten by a tool the replay can't see, so not stops in live use); big output would have been cut 161 times. A separate pass over a week of Bash output and commands hid 26 results (18 right, 4 wrong because they were pagination cursors, now fixed, and 4 AWS key ids hidden by design) and refused 22 commands (16 right, 3 wrong and now fixed, 3 wrong and left as the guard's design).
+
+Known gaps, not fixed because the fix is a design choice or would cost more false stops: old-format OpenAI keys and a few token formats (Shopify, Discord); names that end in a plain `KEY`; opaque `Bearer`/`Basic` tokens with no name; a flag value after a space (`--token abc`); short passwords and long all-letter secrets in free text; a secret typed into `curl -u`, `mysql -p` or `docker login -p`; uploads of a `.env` by `wget --post-file`, `aws s3 cp` or `gh gist create`; more ways of printing the whole environment (`node -p`, `os.environ.items()`, here-strings); a passphrase in the process environment (the passphrase rule covers `.env` files only); an environment URL named `AUTH…` is hidden whole; `echo $DB_PASSWORD_FILE` is refused. In the guard rules: a run of failures is reset by an unrelated successful call, and a re-read of a range inside an earlier whole-file read counts as new.
+
 ## Later ideas (not planned)
 
 - A single binary for machines without Node.
