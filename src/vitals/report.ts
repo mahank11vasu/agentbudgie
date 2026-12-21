@@ -40,8 +40,10 @@ export const MIN_BASE: Record<SignalKey, number> = {
 const SCALE: Partial<Record<SignalKey, number>> = { giveUp: 100, interrupts: 60, corrections: 10, toolErrors: 100, loops: 100 };
 
 /** Higher is better for these; worse for the rest. */
-const HIGHER_IS_BETTER = new Set<SignalKey>(["readBeforeEdit"]);
-const CONTEXT_ONLY = new Set<SignalKey>(["workPerPrompt"]);
+const HIGHER_IS_BETTER = new Set<SignalKey>([]);
+// Context only: shown, never called better or worse. Reads per edit: a model that reads only what it
+// needs reads less, and that's not worse. An edit to a file the agent never looked at is: blind edits.
+const CONTEXT_ONLY = new Set<SignalKey>(["workPerPrompt", "readBeforeEdit"]);
 
 export const SIGNALS = Object.keys(SIGNAL_NAMES) as SignalKey[];
 

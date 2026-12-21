@@ -256,3 +256,25 @@ test("gemini: the chat file is rewritten whole as it goes on, and is read again 
   assert.equal(c.counts.prompts, 2);
   assert.ok(a.counts.prompts === 2);
 });
+
+test("codex: an rg search's output counts as looking at the files it showed", () => {
+  const dir = tmp();
+  const file = join(dir, "rollout-2026-12-01T10-00-00-s9.jsonl");
+  const sh = (m: number, id: string, cmd: string, out: string, code = 0) =>
+    done(m, { type: "CommandExecution", id, command: ["/bin/zsh", "-lc", cmd], cwd: "file:///work/shop-api",
+              status: code ? "failed" : "completed", exit_code: code, aggregated_output: out });
+  const patch = (m: number, id: string, path: string) =>
+    done(m, { type: "FileChange", id, status: "completed", changes: { [path]: { type: "update", unified_diff: "@@ -1 +1 @@\n-a\n+b\n" } } });
+  writeFileSync(file, jsonl([
+    { timestamp: T(0), type: "session_meta", payload: { id: "s9", cwd: "/work/shop-api", cli_version: "0.200.0", thread_source: "user" } },
+    { timestamp: T(0), type: "turn_context", payload: { model: "gpt-test", effort: "medium", cwd: "/work/shop-api" } },
+    done(1, { type: "UserMessage", id: "u1", content: [{ type: "text", text: "Rename total to sum" }] }),
+    sh(2, "x1", "rg -n total src", "src/cart.ts:4:  return total;\nsrc/order.ts:9:const total = 0;\n"),
+    patch(3, "f1", "/work/shop-api/src/cart.ts"),
+    patch(3, "f2", "/work/shop-api/src/order.ts"),
+    patch(4, "f3", "/work/shop-api/src/tax.ts"),
+  ]));
+  const r = readAll(codexReader, file, "s9");
+  assert.equal(r.signals.edits, 3);
+  assert.equal(r.signals.blindEdits, 1, "tax.ts was never shown");
+});

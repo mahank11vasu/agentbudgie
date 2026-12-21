@@ -30,7 +30,7 @@ export interface SignalState {
   sig: SignalCounts;
   known: Record<string, 1>;              // files read or written so far (hashes)
   editPairs: Record<string, 1>;          // edits made so far, as hash(file, old, new)
-  pending: Record<string, "check">;      // checks waiting for their result, by tool call id
+  pending: Record<string, "check" | "search">;   // checks and searches waiting for their result, by tool call id
   turn: Turn;
   lastCall?: string;
   run: number;
@@ -154,6 +154,7 @@ export function noteCall(s: SignalState, c: Call, cwd: string | undefined): void
   if (c.kind === "read") {
     s.sig.reads++;
     for (const f of c.files ?? []) know(s, f, cwd);
+    if (c.id && SEARCH_TOOL.test(c.name)) s.pending[c.id] = "search";
   } else if (c.kind === "edit" || c.kind === "write") {
     s.sig.edits++;
     const code = (c.files ?? []).filter((f) => CODE_FILE.test(f) && !SCRATCH_PATH.test(f));
@@ -183,14 +184,43 @@ export function noteCall(s: SignalState, c: Call, cwd: string | undefined): void
     if (CHECK_COMMAND.test(c.command) || runsEdited(c.command, s.turn.edited)) {
       s.sig.checks++;
       if (c.id) s.pending[c.id] = "check";
+    } else if (c.id && searches(c.command)) {
+      s.pending[c.id] = "search";
     }
   }
 }
 
+/** Tools that search file contents and show the lines they found (not Glob or LS: names only). */
+const SEARCH_TOOL = /^(?:Grep|grep_search|search_file_content)$/;
+const SEARCH_COMMANDS = new Set(["grep", "egrep", "fgrep", "rg", "ag", "ack"]);
+
+function searches(line: string): boolean {
+  return line.split(/&&|\|\||;|\|/).some((part) => {
+    const w = part.trim().split(/\s+/);
+    const cmd = baseName(w[0] ?? "");
+    return SEARCH_COMMANDS.has(cmd) || cmd === "git" && w[1] === "grep";
+  });
+}
+
+/** Paths at the start of a search's output lines: "path:12:text", "path:text" or a bare "path" (grep -l). */
+const FOUND_PATH = /^(?:\.\/)?([^\s:]*[^\s:./][^\s:]*\.[A-Za-z0-9]{1,8})(?::|$)/gm;
+
+/** The files a search showed lines of: the agent has seen those parts, so an edit to them isn't blind. */
+export function searchedFiles(output: string): string[] {
+  const out = new Set<string>();
+  for (const m of output.slice(0, 50_000).matchAll(FOUND_PATH)) out.add(m[1]);
+  return [...out];
+}
+
 /** The result of a call came back. */
-export function noteResult(s: SignalState, id: string | undefined, failed: boolean): void {
+export function noteResult(s: SignalState, id: string | undefined, failed: boolean, output?: string): void {
   if (!id || !s.pending[id]) return;
+  const kind = s.pending[id];
   delete s.pending[id];
+  if (kind === "search") {
+    if (output) for (const f of searchedFiles(output)) know(s, f, undefined);
+    return;
+  }
   if (failed) s.sig.checkFails++;
   s.turn.check = failed ? "fail" : "ok";
 }

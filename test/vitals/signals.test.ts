@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { CORRECTION, ownWords } from "../src/phrases.js";
 import { claudeRecord, newClaudeState, readClaude } from "../src/readers/claude.js";
 import { claimsDone, closeTurn, newSignalState, noteCall, notePrompt, noteReplyText, noteResult, shellReads,
-         signalValues, type Call, type SignalState } from "../src/signals.js";
+         searchedFiles, signalValues, type Call, type SignalState } from "../src/signals.js";
 import { bySignal, signalKey, signalTable } from "../src/sessions.js";
 
 const CWD = "/work/app";
@@ -33,6 +33,45 @@ test("read before edit and blind edits", () => {
   assert.equal(s.sig.reads, 2);
   assert.equal(s.sig.edits, 6);
   assert.equal(s.sig.blindEdits, 1);
+});
+
+test("a search that showed a file's lines counts as looking at it; other files stay blind", () => {
+  const s = fresh();
+  noteCall(s, sh("rg -n parsePrice src", "q1"), CWD);
+  noteResult(s, "q1", false, "src/price.ts:12:export function parsePrice(v) {\nsrc/util/format.ts:3:  parsePrice(x)\n");
+  noteCall(s, edit("/work/app/src/price.ts"), CWD);        // its lines were shown
+  noteCall(s, edit("/work/app/src/util/format.ts"), CWD);  // shown too
+  noteCall(s, edit("/work/app/src/other.ts"), CWD);        // not in the output: blind
+  assert.equal(s.sig.blindEdits, 1);
+
+  const t = fresh();
+  noteCall(t, sh("grep -rl TODO lib", "q2"), CWD);
+  noteResult(t, "q2", false, "lib/a.js\nlib/b.js\n");      // grep -l: bare paths
+  noteCall(t, edit("/work/app/lib/b.js"), CWD);
+  noteCall(t, sh("rg nothing-here src", "q3"), CWD);
+  noteResult(t, "q3", true, "");                            // no match: nothing seen
+  noteCall(t, edit("/work/app/src/z.ts"), CWD);
+  assert.equal(t.sig.blindEdits, 1);
+
+  const g = fresh();
+  noteCall(g, { id: "g1", name: "Grep", kind: "read", input: { pattern: "x", path: "/work/app" }, files: ["/work/app"] }, CWD);
+  noteResult(g, "g1", false, "Found 2 files\n/work/app/src/a.ts\n/work/app/src/b.ts");
+  noteCall(g, { id: "l1", name: "Glob", kind: "read", input: { pattern: "**/*.ts" }, files: [] }, CWD);
+  noteResult(g, "l1", false, "/work/app/src/c.ts");         // names only: not looked at
+  noteCall(g, edit("/work/app/src/a.ts"), CWD);
+  noteCall(g, edit("/work/app/src/c.ts"), CWD);
+  assert.equal(g.sig.blindEdits, 1, "Grep showed a.ts; Glob only listed c.ts");
+
+  const c = fresh();
+  noteCall(c, sh("npm test 2>&1 | grep -n FAIL", "k1"), CWD);   // a check first: its result is the check's
+  noteResult(c, "k1", true, "test/a.test.ts:4:FAIL");
+  assert.equal(c.sig.checkFails, 1);
+});
+
+test("which paths a search's output shows", () => {
+  assert.deepEqual(searchedFiles("src/a.ts:1:x\n./lib/b.py:20:y\nREADME.md\n"), ["src/a.ts", "lib/b.py", "README.md"]);
+  assert.deepEqual(searchedFiles("12:only a line number\n:\n...\nsrc/a.ts-3-context line"), [], "no path at the line start");
+  assert.deepEqual(searchedFiles("note: v1.2 released\n"), [], "a word with a colon is not a file");
 });
 
 test("which shell lines read files", () => {

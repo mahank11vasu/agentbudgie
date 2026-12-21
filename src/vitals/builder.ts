@@ -129,9 +129,10 @@ export function call(s: SessionState, c: Call, count = true): void {
   noteCall(s.signals, c, s.here ?? s.cwd);
 }
 
-export function result(s: SessionState, id: string | undefined, failed: boolean): void {
+/** A call's result came back. `output` is its text, when the log keeps it (used to see what a search showed). */
+export function result(s: SessionState, id: string | undefined, failed: boolean, output?: string): void {
   if (failed) s.counts.toolErrors++;
-  noteResult(s.signals, id, failed);
+  noteResult(s.signals, id, failed, output);
 }
 
 export function prompt(s: SessionState, text: string): void {
