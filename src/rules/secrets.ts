@@ -48,7 +48,8 @@ export const KEY_RULES: KeyRule[] = [
   // NAME=value or "name": "value", where the name says it's a secret and the value looks like one
   { id: "secret-assignment",
     // (the name must end in the secret word: tokenAmount and minTokens are not secrets)
-    re: /\b[A-Za-z0-9_.-]*(?:api[_-]?key|secret[_-]?key(?:[_-]?base)?|secret|token|passwd|password|private[_-]?key|access[_-]?key|client[_-]?secret)["']?\s*[:=]\s*["']?([A-Za-z0-9+/_\-.=~]{16,200})/gi,
+    // (a pagination cursor is not a credential: continuation_token, nextPageToken, sync_token)
+    re: /\b[A-Za-z0-9_.-]*(?:api[_-]?key|secret[_-]?key(?:[_-]?base)?|secret|(?<!page[_-]?|continuation[_-]?|cursor[_-]?|sync[_-]?|resume[_-]?)token|passwd|password|private[_-]?key|access[_-]?key|client[_-]?secret)["']?\s*[:=]\s*["']?([A-Za-z0-9+/_\-.=~]{16,200})/gi,
     group: 1 },
 ];
 
@@ -303,12 +304,13 @@ export function segments(cmd: string): Segment[] {
   let cur: Segment = { words: [], inputs: [], outputs: [] };
   let word = "";
   let inWord = false;
-  let redirect: "in" | "out" | undefined;
+  let redirect: "in" | "out" | "err" | undefined;   // err: 2> file, which only takes the error output
   const heredocs: { end: string; tabs: boolean }[] = [];
   const endWord = () => {
     if (!inWord) return;
     if (redirect === "in") cur.inputs.push(word);
     else if (redirect === "out") cur.outputs.push(word);
+    else if (redirect === "err") { /* only the error output goes there: the word is not an argument */ }
     else cur.words.push(word);
     word = ""; inWord = false; redirect = undefined;
   };
@@ -350,7 +352,8 @@ export function segments(cmd: string): Segment[] {
       endSeg();
     } else if (c === "$" && cmd[i + 1] === "(") { endSeg(); i++; }
     else if (c === ">" || c === "<") {
-      if (/^\d$/.test(word) && inWord) { word = ""; inWord = false; }
+      const fd = /^\d$/.test(word) && inWord ? word : "";
+      if (fd) { word = ""; inWord = false; }
       endWord();
       if (cmd[i + 1] === "&") { i++; while (/\d|-/.test(cmd[i + 1] ?? "")) i++; continue; }  // 2>&1
       if (c === "<" && cmd[i + 1] === "<") {  // heredoc or here-string: the text is not a file
@@ -363,7 +366,7 @@ export function segments(cmd: string): Segment[] {
         redirect = undefined; continue;
       }
       if (cmd[i + 1] === ">") i++;
-      redirect = c === "<" ? "in" : "out";
+      redirect = c === "<" ? "in" : fd === "2" ? "err" : "out";
     } else { word += c; inWord = true; }
   }
   endSeg();
@@ -566,6 +569,20 @@ const changedMsg = (f: string) =>
   "into another command, or reads a file whose folder isn't known, so the values couldn't be found and hidden. " +
   "Use a plain read, or the variable by name ($NAME).";
 
+/** The command without the text of heredocs with a quoted end word (<<'EOF'): that text is data, so a $(...) or
+ * a backtick in it (a JS template string in a script, say) runs nothing. */
+function withoutQuotedHeredocs(cmd: string): string {
+  const out: string[] = [];
+  let end: string | undefined;
+  for (const line of cmd.split("\n")) {
+    if (end !== undefined) { if (line.trim() === end) end = undefined; continue; }
+    out.push(line);
+    const m = /(?<!<)<<-?\s*(["'])([A-Za-z0-9_.-]+)\1/.exec(line);
+    if (m) end = m[2];
+  }
+  return out.join("\n");
+}
+
 /** Why a shell command is refused, or undefined to let it run. */
 export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 0, cwd?: string): string | undefined {
   // NAME=$(...) keeps the output in a variable, out of the agent's sight (like loading .env): not a read.
@@ -575,7 +592,7 @@ export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 
     .replace(/\b(export|eval)(\s+)(["']?)\$\(([^()]*)\)\3/g, "$1$2captured");
   // $(...) and backticks inside double quotes run too: check what they run on its own
   if (depth < 3) {
-    for (const m of command.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
+    for (const m of withoutQuotedHeredocs(command).matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
       const why = checkCommand(m[1] ?? m[2], cfg, depth + 1);  // no cwd: its output feeds another command, so no hiding
       if (why) return why;
     }
@@ -621,6 +638,8 @@ export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 
     // must print lines unchanged too
     // ... unless a command it's piped into drops every value (sed 's/=.*/=<set>/'): then nothing is shown
     const piped = pipedSafely(segs, k);
+    // sed 's/a/b/' .env.local > .env: the output goes into another secret file, not to the agent
+    if (READERS.has(cmd) && seg.outputs.length && !seg.pipe && seg.outputs.every((o) => namesSecret(o, cfg))) continue;
     const masked = piped === "masked";
     const f = fileReadBy(cmd, args, seg.inputs, cfg, masked || (depth === 0 && piped === "unchanged" && dir !== undefined), masked);
     if (f) return f;
