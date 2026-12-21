@@ -102,6 +102,13 @@ One branch per step; each step merges only after review.
 - Public only after a yes.
 - **Done when:** `npx <name> report` works on a clean Mac, Linux and Windows machine.
 
+**So far:**
+- Version 0.1.0, still private: 20 files, 38 kB packed, no runtime dependencies.
+- Made-up sample logs (`scripts/sample-logs.mjs`): a month of Claude Code and Codex sessions where one CLI version reads less and fails more. The README's sample report comes from them, not from real sessions.
+- A smoke test (`npm run smoke`): packs the package, runs it with `npx` from the tarball in a throwaway home folder, and checks help, sessions, report (the planted change is flagged and its version named; Codex stays quiet), card, compare and the canary's guard. CI runs it on macOS, Linux and Windows, Node 18 and 22.
+- The README rewritten for launch: what it shows, the agents, the commands, what it can't tell you, privacy.
+- The launch checklist is in [05 · Licence and launch](05-licence-and-launch.md#launch-checklist).
+
 ## Later ideas (not planned)
 
 - A team view from several people's cards (numbers only).

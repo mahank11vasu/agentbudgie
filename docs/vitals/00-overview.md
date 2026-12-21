@@ -35,7 +35,7 @@ A small local tool that reads those logs, measures a handful of plain signals fo
 
 - Stop or change anything the agent does (that's agentbudgie's job).
 - Send anything anywhere, or compare you with other people.
-- Judge answers with a model, or run anything that costs tokens. (An optional "re-run a few past tasks" check is a later step, off by default.)
+- Judge answers with a model, or run anything that costs tokens on its own. (The optional canary re-runs a few small tasks of your own, and only when you ask with `--yes`.)
 - Track cost. Cost appears only as context next to quality signals.
 
 ## How we'll know it works
