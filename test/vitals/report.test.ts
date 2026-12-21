@@ -43,12 +43,14 @@ test("a steady agent is normal; a real change is flagged, with what changed", ()
   assert.deepEqual(whatChanged(loud, base).map((c) => `${c.field}=${c.value}`), ["version=2.0"]);
 });
 
-test("read before edit: fewer reads is the worse direction", () => {
+test("read before edit is context: a model that reads only what it needs isn't called worse", () => {
   const base = days("2026-11-01", 28).map((d) => unit(d, { reads: 30, edits: 3 }));
-  const lazy = days("2026-11-29", 7).map((d) => unit(d, { reads: 6, edits: 3 }));
-  const r = compareSides(lazy, base, "s").find((x) => x.key === "readBeforeEdit")!;
-  assert.equal(r.status, "lower");
-  assert.equal(r.worse, true);
+  const lean = days("2026-11-29", 7).map((d) => unit(d, { reads: 6, edits: 3 }));
+  const rs = compareSides(lean, base, "s");
+  const r = rs.find((x) => x.key === "readBeforeEdit")!;
+  assert.equal(r.status, "context");
+  assert.equal(r.worse, undefined);
+  assert.ok(rs.every((x) => !x.worse), "nothing else changed, so nothing is worse");
 });
 
 test("one session can't flag a week, and one stray event can't either", () => {
@@ -71,7 +73,7 @@ test("a change only in projects the baseline never saw is marked as maybe the wo
 test("not enough data is said, not guessed", () => {
   const base = days("2026-11-01", 10).map((d) => unit(d));
   const week = days("2026-11-29", 3).map((d) => unit(d, { errors: 30 }));
-  assert.ok(compareSides(week, base, "s").filter((r) => r.key !== "workPerPrompt").every((r) => r.status === "not-enough"));
+  assert.ok(compareSides(week, base, "s").filter((r) => r.status !== "context").every((r) => r.status === "not-enough"));
   assert.equal(partsOf("toolErrors", unit("2026-11-01", { calls: 50, errors: 5 }))[1], 50);
 });
 
@@ -102,7 +104,7 @@ test("compare: versions within each model, and models with only one side are lef
   const d = compareData(units, "version", "1.1", "1.0", "2026-09-01");
   assert.equal(d.groups.length, 1);
   assert.equal(d.groups[0].results!.find((r) => r.key === "toolErrors")!.status, "higher");
-  assert.equal(THRESHOLDS.minEvents, 3);
+  assert.equal(THRESHOLDS.minEvents, 5);
 });
 
 test("report and compare on the command line", async () => {

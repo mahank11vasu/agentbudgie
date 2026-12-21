@@ -28,7 +28,7 @@ export interface Thresholds {
   draws: number;
 }
 
-export const THRESHOLDS: Thresholds = { minSlices: 5, minBaseSlices: 15, band: 0.95, minChange: 0.25, minEvents: 3, draws: 2000 };
+export const THRESHOLDS: Thresholds = { minSlices: 5, minBaseSlices: 15, band: 0.995, minChange: 0.25, minEvents: 5, draws: 2000 };
 
 /** The least each side needs of what a signal is a rate of, before it's compared. */
 export const MIN_BASE: Record<SignalKey, number> = {
@@ -40,8 +40,10 @@ export const MIN_BASE: Record<SignalKey, number> = {
 const SCALE: Partial<Record<SignalKey, number>> = { giveUp: 100, interrupts: 60, corrections: 10, toolErrors: 100, loops: 100 };
 
 /** Higher is better for these; worse for the rest. */
-const HIGHER_IS_BETTER = new Set<SignalKey>(["readBeforeEdit"]);
-const CONTEXT_ONLY = new Set<SignalKey>(["workPerPrompt"]);
+const HIGHER_IS_BETTER = new Set<SignalKey>([]);
+// Context only: shown, never called better or worse. Reads per edit: a model that reads only what it
+// needs reads less, and that's not worse. An edit to a file the agent never looked at is: blind edits.
+const CONTEXT_ONLY = new Set<SignalKey>(["workPerPrompt", "readBeforeEdit"]);
 
 export const SIGNALS = Object.keys(SIGNAL_NAMES) as SignalKey[];
 
@@ -102,9 +104,14 @@ function judge(k: SignalKey, a: Unit[], b: Unit[], seed: string, t: Thresholds):
   if (CONTEXT_ONLY.has(k)) { r.status = "context"; return r; }
   if (pa.length < t.minSlices || pb.length < t.minBaseSlices || r.base < MIN_BASE[k] || r.baseBase < MIN_BASE[k] ||
       r.value === undefined || r.usual === undefined) return r;
-  const sims = resampledRates(pb, pa.length, t.draws, seedOf(`${seed}|${k}`));
-  r.low = quantile(sims, (1 - t.band) / 2);
-  r.high = quantile(sims, 1 - (1 - t.band) / 2);
+  // The usual range of the difference between a week and the baseline when nothing changed: a made-up
+  // week and a made-up baseline, both drawn from the baseline's slices. The baseline is a sample too, so
+  // its own wobble belongs in the range (leaving it out made false flags 2 to 4 times too common).
+  const weeks = resampledRates(pb, pa.length, t.draws, seedOf(`${seed}|${k}`));
+  const bases = resampledRates(pb, pb.length, t.draws, seedOf(`${seed}|${k}|base`));
+  const diffs = weeks.slice(0, bases.length).map((w, i) => w - bases[i]);
+  r.low = Math.max(0, r.usual + quantile(diffs, (1 - t.band) / 2));
+  r.high = r.usual + quantile(diffs, 1 - (1 - t.band) / 2);
   r.change = r.usual > 0 ? (r.value - r.usual) / r.usual : r.value > 0 ? Infinity : 0;
   const outside = r.value < r.low || r.value > r.high;
   // Events behind the difference: one stray loop or give-up shouldn't call a week worse.

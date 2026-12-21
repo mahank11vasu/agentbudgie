@@ -23,7 +23,7 @@ import type { Call } from "../signals.js";
 import type { Reader } from "./reader.js";
 
 /** Raise this when what the reader counts changes: cached files are then read again from the start. */
-export const READER_VERSION = 4;
+export const READER_VERSION = 5;
 
 export type ClaudeFile = SessionFile;
 export type ClaudeState = SessionState;
@@ -81,7 +81,7 @@ export function takeLine(s: ClaudeState, text: string): void {
 /** The session record for the state as read so far. Doesn't change the state. */
 export const claudeRecord = record;
 
-interface Block { type?: string; id?: string; name?: string; input?: unknown; text?: string; is_error?: boolean; tool_use_id?: string }
+interface Block { type?: string; id?: string; name?: string; input?: unknown; text?: string; is_error?: boolean; tool_use_id?: string; content?: unknown }
 interface Entry {
   type?: string; subtype?: string; timestamp?: string; cwd?: string; version?: string; effort?: unknown;
   isMeta?: boolean; isCompactSummary?: boolean; origin?: { kind?: string };
@@ -116,11 +116,18 @@ function assistant(s: ClaudeState, m: NonNullable<Entry["message"]>): void {
   }
 }
 
+/** A tool result's text: a string, or the text blocks of a list. */
+function resultText(c: unknown): string | undefined {
+  if (typeof c === "string") return c;
+  if (!Array.isArray(c)) return undefined;
+  return c.map((b) => (b && typeof b === "object" && typeof (b as Block).text === "string" ? (b as Block).text : "")).join("\n");
+}
+
 function user(s: ClaudeState, o: Entry): void {
   const content = o.message?.content;
   const blocks: Block[] = Array.isArray(content) ? (content as Block[]).filter((b) => b && typeof b === "object") : [];
   const results = blocks.filter((b) => b.type === "tool_result");
-  for (const r of results) result(s, r.tool_use_id, r.is_error === true);
+  for (const r of results) result(s, r.tool_use_id, r.is_error === true, resultText(r.content));
   const text = typeof content === "string" ? content : blocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("\n");
   const t = text.trimStart();
   if (t.startsWith(INTERRUPT)) { interrupt(s); return; }

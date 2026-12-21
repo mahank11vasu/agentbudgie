@@ -26,7 +26,7 @@ import { readLines, readZstdLines } from "../lines.js";
 import type { Tokens } from "../record.js";
 import type { Reader } from "./reader.js";
 
-export const CODEX_READER_VERSION = 1;
+export const CODEX_READER_VERSION = 2;
 
 export function codexHome(env: NodeJS.ProcessEnv = process.env): string {
   return env.CODEX_HOME || join(homedir(), ".codex");
@@ -81,7 +81,7 @@ export function readCodex(s: SessionState, from: number): number {
 interface X { version?: string; open?: boolean; n?: number; rid?: string }
 interface Item { type?: string; id?: string; content?: Array<{ type?: string; text?: string }>; command?: unknown; cwd?: unknown;
                  status?: string; exit_code?: unknown; changes?: Record<string, { type?: string; unified_diff?: string }>;
-                 path?: string; kind?: string; result?: { isError?: boolean } }
+                 path?: string; kind?: string; result?: { isError?: boolean }; aggregated_output?: unknown }
 
 export function takeCodexLine(s: SessionState, text: string): void {
   let o: { timestamp?: string; type?: string; payload?: Record<string, unknown> };
@@ -149,7 +149,8 @@ function item(s: SessionState, x: X, it: Item): void {
       const command = shellCommand(it.command);
       call(s, { id, name: "shell", kind: "shell", command, input: command });
       const code = it.exit_code;
-      result(s, id, it.status === "failed" || (typeof code === "number" && code !== 0));
+      result(s, id, it.status === "failed" || (typeof code === "number" && code !== 0),
+             typeof it.aggregated_output === "string" ? it.aggregated_output : undefined);
       return;
     }
     case "FileChange": {
