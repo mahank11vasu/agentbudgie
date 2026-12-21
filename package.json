@@ -21,6 +21,7 @@
   "scripts": {
     "build": "tsc",
     "test": "tsc && node scripts/run-tests.mjs",
+    "accuracy": "tsc && node scripts/accuracy.mjs",
     "clean": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\"",
     "prepack": "npm run clean && tsc"
   },
