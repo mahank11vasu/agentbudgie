@@ -3,7 +3,8 @@
 //
 // It's an estimate that leans towards letting things through: the recording can't tell us a file's
 // size and modified time at the moment it was read, so a file counts as changed after an Edit/Write
-// to it or after any Bash command (scripts often rewrite files without naming them). The live hooks
+// to it or after any Bash command (scripts often rewrite files without naming them), counted from the moment
+// the call is issued (the calls of one reply run in order). The live hooks
 // check the real size and modified time instead.
 import { createReadStream, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -107,6 +108,12 @@ export function replayer(path: string, cfg: Config, r: ReplayResult, maxExamples
           if (r.examples.length < maxExamples && (!only || only === kind)) r.examples.push({ kind, file: path, at: e.timestamp, call: preview(b.name, b.input) });
         }
         pending.set(b.id, { name: b.name, input: b.input, agent });
+        // the calls of one reply run in order: a command or an edit issued here has changed things before a
+        // later call of the same reply runs, even though its result is only recorded after the whole reply
+        const issued = (b.input ?? {}) as Record<string, unknown>;
+        const changes = issued.file_path ?? issued.notebook_path;
+        if (EDIT_TOOLS.has(b.name) && typeof changes === "string") version.set(changes, (version.get(changes) ?? 0) + 1);
+        if (b.name === "Bash") epoch++;
       }
       if (e.type === "user" && b.type === "tool_result" && typeof b.tool_use_id === "string") {
         const call = pending.get(b.tool_use_id);
