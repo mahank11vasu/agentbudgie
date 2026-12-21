@@ -152,7 +152,8 @@ test("secrets: a commit that would record a key or a secret file is refused, a c
   writeFileSync(join(dir, "config.ts"), `export const t = "${GH}";\n`);
   assert.match(checkCommit("git add config.ts && git commit -m c", dir, new Map(), SEC) ?? "", /github-token/);
   assert.match(checkCommit("git add -A && git commit -m c", dir, new Map(), SEC) ?? "", /github-token/);
-  assert.match(checkCommit(`cd ${dir} && git add . && git commit -m c`, "/", new Map(), SEC) ?? "", /github-token/);
+  // (a shell command names Windows folders with forward slashes: a backslash is an escape)
+  assert.match(checkCommit(`cd ${dir.replace(/\\/g, "/")} && git add . && git commit -m c`, "/", new Map(), SEC) ?? "", /github-token/);
   assert.equal(checkCommit("git add app.js && git commit -m c", dir, new Map(), SEC), undefined);
   g("add", "config.ts"); g("commit", "-q", "-m", "seed");
   writeFileSync(join(dir, "config.ts"), `export const t = "${STRIPE}";\n`);
