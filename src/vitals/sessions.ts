@@ -1,0 +1,60 @@
+// `vitals sessions`: one line per session with its fingerprint and raw counts, to check by hand.
+import { totalToolCalls, type SessionRecord } from "./record.js";
+import type { ScanStats } from "./scan.js";
+
+export interface SessionsOptions { all?: boolean; sinceMs?: number }
+
+/** The sessions to show, oldest first. Subagents only with `all`. */
+export function pickSessions(records: SessionRecord[], o: SessionsOptions): SessionRecord[] {
+  return records
+    .filter((r) => (o.all || r.kind === "main") && r.start !== undefined)
+    .filter((r) => o.sinceMs === undefined || Date.parse(r.end ?? r.start ?? "") >= o.sinceMs)
+    .sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
+}
+
+function localTime(iso: string | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function minutes(m: number): string {
+  if (m < 60) return `${Math.round(m)}m`;
+  return `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, "0")}`;
+}
+
+export function sessionsTable(rows: SessionRecord[], all = false): string {
+  const head = ["started", "active", "model", "version", "effort", "prompts", "replies", "tools", "errors", "stops", "project"];
+  if (all) head.splice(1, 0, "kind");
+  const body = rows.map((r) => {
+    const c = r.counts;
+    const mixed = Object.keys(r.mix.models).length > 1 ? "+" : "";
+    const cells = [
+      localTime(r.start), minutes(r.activeMinutes), r.fingerprint.model.replace(/^claude-/, "") + mixed,
+      r.fingerprint.version, r.fingerprint.effort, String(c.prompts), String(c.replies),
+      String(totalToolCalls(c)), String(c.toolErrors), String(c.interrupts), r.project,
+    ];
+    if (all) cells.splice(1, 0, r.kind === "main" ? "main" : "sub");
+    return cells;
+  });
+  const right = new Set(["active", "prompts", "replies", "tools", "errors", "stops"]);
+  const width = head.map((h, i) => Math.max(h.length, ...body.map((b) => b[i].length)));
+  const line = (cells: string[]) => cells
+    .map((c, i) => (i === cells.length - 1 ? c : right.has(head[i]) ? c.padStart(width[i]) : c.padEnd(width[i])))
+    .join("  ").trimEnd();
+  return [line(head), ...body.map(line)].join("\n");
+}
+
+function size(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(0)} MB`;
+  return `${Math.round(bytes / 1e3)} kB`;
+}
+
+export function scanSummary(s: ScanStats, shown: number, hiddenSubagents: number): string {
+  const subs = hiddenSubagents ? ` (and ${hiddenSubagents} subagent runs: --all shows them)` : "";
+  const read = s.read ? `${s.read} read (${size(s.readBytes)})` : "none read";
+  return `${shown} sessions${subs}. ${s.files} log files, ${size(s.bytes)}: ${s.fromCache} from the cache, ${read}, in ${(s.ms / 1000).toFixed(1)}s.\n` +
+         `+ after the model: more than one model in the session. stops: times you interrupted the agent.`;
+}

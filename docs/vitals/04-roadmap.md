@@ -13,6 +13,16 @@ One branch per step; each step merges only after review.
 - `vitals sessions` prints each session's fingerprint and raw counts.
 - **Done when:** a month of real history reads in under a minute the first time and a few seconds after, and the counts match a hand check of five sessions.
 
+**So far:**
+- A month of real history (248 log files, 5.4 GB) reads in 5.6 seconds the first time and 0.2 seconds from the cache, using under 200 MB of memory.
+- Six real sessions, from 2 to 5,139 replies, recounted with a separate simple script: replies, prompts, tool calls, tool errors, interrupts, compactions, failed requests and output tokens all match.
+- Nine tests on made-up logs: what counts as a prompt and a reply, reading on from where it stopped (also halfway through a line), long lines, the cache, subagents, and that no prompt text ends up in a record or the cache.
+
+**Found on the way:**
+- One reply is spread over several lines, so counting lines would triple the replies and the tokens.
+- Most "user" lines aren't the user: tool results, notifications and summaries outnumber typed prompts about ten to one.
+- About 0.1% of lines appear in two files (a session continued in a new file). They're counted in both for now; too few to move a signal.
+
 ## Step 2: Signals
 
 - Read before edit, blind edits, give-up phrases, done without proof, interrupts, corrections, tool errors, loops, edits undone, work per prompt.
