@@ -18,6 +18,17 @@ One small reader per agent turns its log into the same **session record**: the p
 
 The tool-name mapping and much of the reading code already exist in agentbudgie and are copied, not shared, until both tools are stable.
 
+### Claude Code, as read in Step 1
+
+- One JSON object per line. Lines that start with `{"type":"..."}` and aren't `user`, `assistant` or `system` are bookkeeping (request copies, titles, snapshots: about a fifth of the bytes) and are skipped before parsing.
+- A model reply is written as several `assistant` lines, one per block (thinking, text, tool call), sharing `message.id`. It counts as one reply; its token usage is the last line's.
+- Every reply carries the model, the CLI version and the effort level. Placeholder replies written on errors have the model `<synthetic>` and are left out.
+- `user` lines are prompts, but also tool results, background-task notifications, pictures and the summary written after a compaction. A typed prompt has `origin.kind` `"human"`; older lines have no `origin`, and there a system-written line starts with a tag such as `<task-notification>`. Slash commands count as prompts.
+- An interrupt is a `user` line whose text starts with `[Request interrupted by user` (with or without "for tool use").
+- Compactions and failed model requests are `system` lines (`compact_boundary`, `api_error`).
+- Subagents write their own files under `<session>/subagents/`; they're read as separate runs that point to their session.
+- Active time is the time between lines, leaving out gaps longer than 5 minutes.
+
 ## Signals (first set)
 
 Per session, then summed per day and week. Each has a short, fixed definition:
@@ -55,4 +66,4 @@ vitals card                              numbers only, safe to share
 
 ## Privacy
 
-Session records stay in memory or in a cache under `~/.vitals/`. The cache holds signal counts and fingerprints per session, not prompts or code. `vitals card` prints numbers and fingerprint fields only.
+Session records stay in memory or in a cache under `~/.vitals/`. The cache holds, per log file, its path, how far it was read, the session's working folder, and its counts and fingerprints: not prompts, replies or code. `vitals card` prints numbers and fingerprint fields only.
