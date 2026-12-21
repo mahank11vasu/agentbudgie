@@ -42,13 +42,13 @@ export const KEY_RULES: KeyRule[] = [
   { id: "telegram-bot-token", re: /\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b/g },
   { id: "digitalocean-token", re: /\bdo[opr]_v1_[a-f0-9]{64}\b/g },
   { id: "jwt", re: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g },
-  // a password inside a connection URL: only the password is hidden
-  { id: "url-password", re: /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"]{1,100}:([^\s@/'"]{3,200})@/g, group: 1 },
+  // a password inside a connection URL: only the password is hidden (the user name can be empty: redis://:password@host)
+  { id: "url-password", re: /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"]{0,100}:([^\s@/'"]{3,200})@/g, group: 1 },
   { id: "azure-storage-key", re: /AccountKey=([A-Za-z0-9+/=]{80,100})/g, group: 1 },
   // NAME=value or "name": "value", where the name says it's a secret and the value looks like one
   { id: "secret-assignment",
     // (the name must end in the secret word: tokenAmount and minTokens are not secrets)
-    re: /\b[A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passwd|password|private[_-]?key|access[_-]?key|client[_-]?secret)["']?\s*[:=]\s*["']?([A-Za-z0-9+/_\-.=~]{16,200})/gi,
+    re: /\b[A-Za-z0-9_.-]*(?:api[_-]?key|secret[_-]?key(?:[_-]?base)?|secret|token|passwd|password|private[_-]?key|access[_-]?key|client[_-]?secret)["']?\s*[:=]\s*["']?([A-Za-z0-9+/_\-.=~]{16,200})/gi,
     group: 1 },
 ];
 
@@ -156,6 +156,8 @@ export function hideInText(text: string, values: Map<string, string>, only?: Set
       if (all.includes("[secret hidden by agentbudgie")) return all;
       const part = r.group ? g[r.group - 1] : all;
       if (typeof part !== "string" || (r.group && placeholder(part)) || /EXAMPLE/.test(part)) return all;
+      // a run of one repeated character (a key prefix followed by x's or X's) is a documented placeholder: no real key has one
+      if (!r.group && r.id !== "private-key" && r.id !== "jwt" && /(.)\1{7,}/.test(part)) return all;
       hits.push(r.id);
       return r.group ? all.replace(part, `[secret hidden by agentbudgie: ${r.id}]`) : `[secret hidden by agentbudgie: ${r.id}]`;
     });
