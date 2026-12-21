@@ -5,7 +5,7 @@
 // through `safe()`, which lets only a short plain name through, so a path can't reach the card even
 // if a log puts one where a model name should be.
 import { AGENT_LABELS, totalToolCalls, type Agent } from "./record.js";
-import { changeLines, nice, NUM, UNITS, verdict, type CompareData, type Group, type ReportData, type SignalResult, type Unit } from "./report.js";
+import { changeLines, nice, NUM, sessionDays, UNITS, verdict, type CompareData, type Group, type ReportData, type SignalResult, type Unit } from "./report.js";
 import { SIGNAL_NAMES } from "./signals.js";
 
 export interface CardRow { signal: string; value?: number; usual?: number; low?: number; high?: number; status: SignalResult["status"]; worse?: boolean; change?: number; text: string }
@@ -96,8 +96,8 @@ export function cardText(c: Card): string {
   if (!c.groups.length) out.push("", "No work to show.");
   for (const g of c.groups) {
     const fp = [g.versions.length ? `CLI ${list(g.versions)}` : "", g.efforts.length ? `effort ${list(g.efforts)}` : ""].filter(Boolean).join(" · ");
-    const days = c.kind === "report" ? `${g.slices} session-days this week, ${g.baseSlices} before`
-      : `${g.slices} session-days on ${c.sides[0]}, ${g.baseSlices} on ${c.sides[1]}`;
+    const days = c.kind === "report" ? `${sessionDays(g.slices)} this week, ${g.baseSlices} before`
+      : `${sessionDays(g.slices)} on ${c.sides[0]}, ${g.baseSlices} on ${c.sides[1]}`;
     out.push("", `**${g.name}**${fp ? ` · ${fp}` : ""} · ${days}`);
     if (!g.rows) { out.push("", "Not enough data to compare."); continue; }
     out.push("", `| signal | ${c.sides[0]} | ${c.sides[1]} | usual range | |`, "|---|---|---|---|---|");
