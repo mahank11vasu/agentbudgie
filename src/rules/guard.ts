@@ -55,6 +55,13 @@ export function preview(tool: string, input: unknown): string {
   return `${tool}: ${one.length > 120 ? `${one.slice(0, 117)}...` : one}`;
 }
 
+/** A Bash command that waits on purpose (sleep, watch): getting the same result again is polling,
+ * not a loop. (A failing wait still counts as a repeat failure.) */
+function waits(tool: string, input: unknown): boolean {
+  const c = inputOf(input).command;
+  return tool === "Bash" && typeof c === "string" && /(?:^|[\s;&|(])sleep\s+\S|(?:^|[;&|(])\s*watch\s+\S/.test(c);
+}
+
 function readKey(input: unknown): string | undefined {
   const i = inputOf(input);
   if (typeof i.file_path !== "string") return undefined;
@@ -122,9 +129,12 @@ export function afterCall(g: GuardState, tool: string, input: unknown, response:
                           now = Date.now()): void {
   const key = callKey(tool, input);
   const out = hash(JSON.stringify(response ?? null));
-  if (g.last && g.last.key === key && g.last.out === out && now - g.last.at <= LOOP_GAP_MS) g.last.run++;
-  else g.last = { key, out, run: 1, at: now };
-  g.last.at = now;
+  if (waits(tool, input)) g.last = undefined;  // waiting is not a loop
+  else {
+    if (g.last && g.last.key === key && g.last.out === out && now - g.last.at <= LOOP_GAP_MS) g.last.run++;
+    else g.last = { key, out, run: 1, at: now };
+    g.last.at = now;
+  }
   g.fail = undefined;  // anything that worked breaks a run of failures
 
   const i = inputOf(input);

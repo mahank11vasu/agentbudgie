@@ -42,13 +42,14 @@ export const KEY_RULES: KeyRule[] = [
   { id: "telegram-bot-token", re: /\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b/g },
   { id: "digitalocean-token", re: /\bdo[opr]_v1_[a-f0-9]{64}\b/g },
   { id: "jwt", re: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g },
-  // a password inside a connection URL: only the password is hidden
-  { id: "url-password", re: /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"]{1,100}:([^\s@/'"]{3,200})@/g, group: 1 },
+  // a password inside a connection URL: only the password is hidden (the user name can be empty: redis://:password@host)
+  { id: "url-password", re: /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"]{0,100}:([^\s@/'"]{3,200})@/g, group: 1 },
   { id: "azure-storage-key", re: /AccountKey=([A-Za-z0-9+/=]{80,100})/g, group: 1 },
   // NAME=value or "name": "value", where the name says it's a secret and the value looks like one
   { id: "secret-assignment",
     // (the name must end in the secret word: tokenAmount and minTokens are not secrets)
-    re: /\b[A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passwd|password|private[_-]?key|access[_-]?key|client[_-]?secret)["']?\s*[:=]\s*["']?([A-Za-z0-9+/_\-.=~]{16,200})/gi,
+    // (a pagination cursor is not a credential: continuation_token, nextPageToken, sync_token)
+    re: /\b[A-Za-z0-9_.-]*(?:api[_-]?key|secret[_-]?key(?:[_-]?base)?|secret|(?<!page[_-]?|continuation[_-]?|cursor[_-]?|sync[_-]?|resume[_-]?)token|passwd|password|private[_-]?key|access[_-]?key|client[_-]?secret)["']?\s*[:=]\s*["']?([A-Za-z0-9+/_\-.=~]{16,200})/gi,
     group: 1 },
 ];
 
@@ -78,7 +79,8 @@ export function parseEnvFile(text: string): [string, string][] {
     const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/.exec(line);
     if (!m) continue;
     let v = m[2].trim();
-    if (/^(["']).*\1$/.test(v)) v = v.slice(1, -1);
+    const quoted = /^(["'])(.*?)\1(?:\s+#.*)?$/.exec(v);   // "value", or "value" # comment
+    if (quoted) v = quoted[2];
     else v = v.replace(/\s+#.*$/, "");
     out.push([m[1], v]);
   }
@@ -88,7 +90,20 @@ export function parseEnvFile(text: string): [string, string][] {
 function usableValue(v: string, strict: boolean): boolean {
   if (v.length < 8 || placeholder(v) || /\s/.test(v.trim()) && v.length < 20) return false;
   // a value under a name that doesn't say "secret" is only hidden if it really looks like a key
-  return !strict || (v.length >= 16 && /[0-9]/.test(v) && /[A-Za-z]/.test(v));
+  // (a link with no password in it, like redis://localhost:6379, is not a key)
+  return !strict || (v.length >= 16 && /[0-9]/.test(v) && /[A-Za-z]/.test(v) && !/^[a-z][a-z0-9+.-]*:\/\/[^@\s]*$/i.test(v));
+}
+
+// A name that clearly says "secret": it ends in PASSWORD, SECRET, TOKEN, API_KEY, SECRET_KEY...
+const CLEAR_SECRET_NAME = /(?:^|[_.-])(?:PASSWORD|PASSWD|PASSPHRASE|SECRET|TOKEN|API_?KEY|SECRET_?KEY(?:_?BASE)?|PRIVATE_?KEY|ACCESS_?KEY|CLIENT_?SECRET)$/i;
+
+/** A value in a .env file under a clearly secret name: hidden whatever it looks like (a passphrase of plain
+ * words too), unless it is an obvious placeholder, a flag or a number. Code and output keep the looser rule. */
+function usableUnderSecretName(v: string): boolean {
+  return v.length >= 8
+    && !/^(?:\$|<|%|\{)|^x{6,}|your[_-]|changeme|example|placeholder|dummy|redacted|\*{4,}/i.test(v)
+    && !/^(?:true|false|null|undefined|none|password|passwd|secret|token|api[_-]?key|default)$/i.test(v)   // a flag, or the word the name already says
+    && !/^\d+$/.test(v) && !/^(.)\1+$/.test(v);
 }
 
 /** The .env-style files a command names, as absolute paths (following cd, expanding globs), so their
@@ -126,7 +141,9 @@ export function knownValues(dirs: (string | undefined)[], env: NodeJS.ProcessEnv
     let text: string;
     try { text = readFileSync(p, "utf8"); } catch { continue; }
     if (text.length > 1_000_000) continue;
-    for (const [k, v] of parseEnvFile(text)) if (usableValue(v, !secretName(k))) vals.set(v, k);
+    for (const [k, v] of parseEnvFile(text)) {
+      if (CLEAR_SECRET_NAME.test(k) && secretName(k) ? usableUnderSecretName(v) : usableValue(v, !secretName(k))) vals.set(v, k);
+    }
   }
   return vals;
 }
@@ -156,6 +173,8 @@ export function hideInText(text: string, values: Map<string, string>, only?: Set
       if (all.includes("[secret hidden by agentbudgie")) return all;
       const part = r.group ? g[r.group - 1] : all;
       if (typeof part !== "string" || (r.group && placeholder(part)) || /EXAMPLE/.test(part)) return all;
+      // a run of one repeated character (a key prefix followed by x's or X's) is a documented placeholder: no real key has one
+      if (!r.group && r.id !== "private-key" && r.id !== "jwt" && /(.)\1{7,}/.test(part)) return all;
       hits.push(r.id);
       return r.group ? all.replace(part, `[secret hidden by agentbudgie: ${r.id}]`) : `[secret hidden by agentbudgie: ${r.id}]`;
     });
@@ -285,12 +304,13 @@ export function segments(cmd: string): Segment[] {
   let cur: Segment = { words: [], inputs: [], outputs: [] };
   let word = "";
   let inWord = false;
-  let redirect: "in" | "out" | undefined;
+  let redirect: "in" | "out" | "err" | undefined;   // err: 2> file, which only takes the error output
   const heredocs: { end: string; tabs: boolean }[] = [];
   const endWord = () => {
     if (!inWord) return;
     if (redirect === "in") cur.inputs.push(word);
     else if (redirect === "out") cur.outputs.push(word);
+    else if (redirect === "err") { /* only the error output goes there: the word is not an argument */ }
     else cur.words.push(word);
     word = ""; inWord = false; redirect = undefined;
   };
@@ -332,7 +352,8 @@ export function segments(cmd: string): Segment[] {
       endSeg();
     } else if (c === "$" && cmd[i + 1] === "(") { endSeg(); i++; }
     else if (c === ">" || c === "<") {
-      if (/^\d$/.test(word) && inWord) { word = ""; inWord = false; }
+      const fd = /^\d$/.test(word) && inWord ? word : "";
+      if (fd) { word = ""; inWord = false; }
       endWord();
       if (cmd[i + 1] === "&") { i++; while (/\d|-/.test(cmd[i + 1] ?? "")) i++; continue; }  // 2>&1
       if (c === "<" && cmd[i + 1] === "<") {  // heredoc or here-string: the text is not a file
@@ -345,7 +366,7 @@ export function segments(cmd: string): Segment[] {
         redirect = undefined; continue;
       }
       if (cmd[i + 1] === ">") i++;
-      redirect = c === "<" ? "in" : "out";
+      redirect = c === "<" ? "in" : fd === "2" ? "err" : "out";
     } else { word += c; inWord = true; }
   }
   endSeg();
@@ -500,8 +521,9 @@ function fileReadBy(cmd: string, args: string[], inputs: string[], cfg: Config["
   }
   if (SENDERS.has(cmd)) {
     // curl -d @.env, -F f=@.env, -T .env, --upload-file .env
+    // and a file fed in with a redirect: curl -d @- url < .env, nc host port < .env
     const f = args.map((a, i) => (/^-(?:T|-upload-file)$/.test(args[i - 1] ?? "") ? a : a.includes("@") ? a.slice(a.lastIndexOf("@") + 1) : ""))
-      .find((a) => a && namesSecret(a, cfg));
+      .find((a) => a && namesSecret(a, cfg)) ?? inputs.find((a) => namesSecret(a, cfg));
     return f ? `agentbudgie: sending ${f} over the network is blocked: it holds secrets. Ask the user to do it.` : undefined;
   }
   // a .env read by a command that prints it unchanged: let it run and hide its values in the output
@@ -547,16 +569,80 @@ const changedMsg = (f: string) =>
   "into another command, or reads a file whose folder isn't known, so the values couldn't be found and hidden. " +
   "Use a plain read, or the variable by name ($NAME).";
 
+/** The command without the text of heredocs with a quoted end word (<<'EOF'): that text is data, so a $(...) or
+ * a backtick in it (a JS template string in a script, say) runs nothing. */
+function withoutQuotedHeredocs(cmd: string): string {
+  const out: string[] = [];
+  let end: string | undefined;
+  for (const line of cmd.split("\n")) {
+    if (end !== undefined) { if (line.trim() === end) end = undefined; continue; }
+    out.push(line);
+    const m = /(?<!<)<<-?\s*(["'])([A-Za-z0-9_.-]+)\1/.exec(line);
+    if (m) end = m[2];
+  }
+  return out.join("\n");
+}
+
+/** Scripts handed to a shell or an interpreter inside the command: a heredoc (bash <<'EOF' ... EOF) or a
+ * -c / -e argument. A shell's script is checked like a command; an interpreter's code is checked for the
+ * secret files it names. Without this, `bash -c "base64 FILE"` would pass where `base64 FILE` is refused. */
+const SHELLS = /^(?:bash|sh|zsh|dash|ksh)$/;
+/** Code that encodes text so hiding can't find the values in it. Parsing (split, replace, slice) and
+ * sending a key to the service it's for are normal uses of a .env, so they don't count. */
+const CODE_THAT_HIDES_VALUES = new RegExp([
+  "base64", "b64encode", "btoa\\(", "hexlify", "\\.hex\\(", "toString\\(\\s*['\"](?:hex|base64)", "codecs\\.encode",
+  "zlib", "gzip", "rot13", "\\[::-1\\]", "\\.reverse\\(", "charCodeAt", "\\bord\\(",
+].join("|"), "i");
+function inlineScripts(cmd: string): { shell: boolean; body: string }[] {
+  const out: { shell: boolean; body: string }[] = [];
+  const kind = (w: string) => { const b = basename(w); return SHELLS.test(b) ? "shell" : INTERPRETERS.test(b) ? "code" : undefined; };
+  const lines = cmd.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const m = /(?:^|[;&|(]\s*|\s)((?:\S*\/)?[\w.-]+)\b[^\n<]*?(?<!<)<<-?\s*(["']?)([A-Za-z0-9_.-]+)\2/.exec(lines[i]);
+    if (!m || !kind(m[1])) continue;
+    const body: string[] = [];
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim() !== m[3]) body.push(lines[j++]);
+    out.push({ shell: kind(m[1]) === "shell", body: body.join("\n") });
+    i = j;
+  }
+  for (const m of cmd.matchAll(/(?:^|[;&|(\s])((?:\S*\/)?[\w.-]+)((?:\s+-[A-Za-z]+)*)\s+-[ce]\s+(["'])([\s\S]*?)\3/g)) {
+    const k = kind(m[1]);
+    if (k) out.push({ shell: k === "shell", body: m[4] });
+  }
+  return out;
+}
+
 /** Why a shell command is refused, or undefined to let it run. */
 export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 0, cwd?: string): string | undefined {
   // NAME=$(...) keeps the output in a variable, out of the agent's sight (like loading .env): not a read.
   // Printing that variable later is caught by the output check (the values of .env files are known).
-  const command = commandIn.replace(/(\b[A-Za-z_][A-Za-z0-9_]*=["']?)\$\(([^()]*)\)/g, "$1captured");
+  // `export $(...)` and `eval "$(...)"` load a file into the shell the same way: they print nothing
+  const command = commandIn.replace(/(\b[A-Za-z_][A-Za-z0-9_]*=["']?)\$\(([^()]*)\)/g, "$1captured")
+    .replace(/\b(export|eval)(\s+)(["']?)\$\(([^()]*)\)\3/g, "$1$2captured");
   // $(...) and backticks inside double quotes run too: check what they run on its own
   if (depth < 3) {
-    for (const m of command.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
+    for (const m of withoutQuotedHeredocs(command).matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
       const why = checkCommand(m[1] ?? m[2], cfg, depth + 1);  // no cwd: its output feeds another command, so no hiding
       if (why) return why;
+    }
+  }
+  if (depth < 3 && cfg.guardCommands) {
+    for (const sc of inlineScripts(command)) {
+      if (sc.shell) {
+        const why = checkCommand(sc.body, cfg, depth + 1, cwd);
+        if (why) return why;
+      } else if (cfg.blockFiles) {
+        // file names in code are quoted strings: process.env or os.environ are not files
+        const file = [...sc.body.matchAll(/(["'`])([^"'`\n]{1,200})\1/g)].map((m) => m[2].trim())
+          .find((w) => namesSecret(w, cfg));
+        // printing the file as it is, or parsing it to use a value, stays fine (values are hidden in the output,
+        // as with cat); encoding them would get past the hiding
+        if (file && CODE_THAT_HIDES_VALUES.test(sc.body))
+          return `agentbudgie: inline code that opens ${file} and encodes its contents is blocked: ` +
+            "its values hold secrets and couldn't be found and hidden in what it prints. Read the file with a plain " +
+            "command, which hides the values, or use the variable by name.";
+      }
     }
   }
   const segs = segments(command);
@@ -600,6 +686,8 @@ export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 
     // must print lines unchanged too
     // ... unless a command it's piped into drops every value (sed 's/=.*/=<set>/'): then nothing is shown
     const piped = pipedSafely(segs, k);
+    // sed 's/a/b/' .env.local > .env: the output goes into another secret file, not to the agent
+    if (READERS.has(cmd) && seg.outputs.length && !seg.pipe && seg.outputs.every((o) => namesSecret(o, cfg))) continue;
     const masked = piped === "masked";
     const f = fileReadBy(cmd, args, seg.inputs, cfg, masked || (depth === 0 && piped === "unchanged" && dir !== undefined), masked);
     if (f) return f;

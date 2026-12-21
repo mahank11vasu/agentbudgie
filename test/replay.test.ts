@@ -37,3 +37,27 @@ test("replay catches a stuck loop, a repeated failure, a re-read and a big outpu
   assert.equal(r.trims, 1);
   assert.deepEqual(r.examples.map((e) => e.kind), ["loop", "failure", "reread"]);
 });
+
+// Two reads of a file with a command in the same reply between them: the command runs first, so the file may have changed.
+function sameReply(commandBetween: boolean): string {
+  const lines: unknown[] = [];
+  const t = (s: number) => new Date(Date.UTC(2026, 11, 21, 10, 0, s)).toISOString();
+  const use = (id: string, name: string, input: unknown) => ({ type: "tool_use", id, name, input });
+  const done = (id: string) => ({ type: "tool_result", tool_use_id: id, content: "ok" });
+  lines.push({ type: "assistant", timestamp: t(1), message: { content: [use("a", "Read", { file_path: "/p/shot.png" })] } });
+  lines.push({ type: "user", timestamp: t(2), message: { content: [done("a")] } });
+  const batch = [...(commandBetween ? [use("b", "Bash", { command: "screenshot /p/shot.png" })] : []), use("c", "Read", { file_path: "/p/shot.png" })];
+  lines.push({ type: "assistant", timestamp: t(3), message: { content: batch } });
+  lines.push({ type: "user", timestamp: t(4), message: { content: batch.map((b) => done(b.id)) } });
+  return lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
+}
+
+test("replay: a command issued in the same reply as a re-read counts as a change", async () => {
+  for (const [between, refused] of [[true, 0], [false, 1]] as const) {
+    const f = join(mkdtempSync(join(tmpdir(), "budgie-replay-")), "s.jsonl");
+    writeFileSync(f, sameReply(between));
+    const r = emptyResult();
+    await replayFile(f, DEFAULTS, r, 10);
+    assert.equal(r.rereads, refused, `command between: ${between}`);
+  }
+});

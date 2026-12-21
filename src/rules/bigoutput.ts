@@ -17,6 +17,9 @@ export function cutMiddle(text: string, head: number, tail: number, note: (cut: 
   if (a < head * 0.5) a = head;
   let b = text.indexOf("\n", text.length - tail);
   if (b < 0 || b > text.length - tail * 0.5) b = text.length - tail;
+  // never cut an emoji (a surrogate pair) in half
+  if (a > 0 && text.charCodeAt(a - 1) >= 0xd800 && text.charCodeAt(a - 1) <= 0xdbff) a--;
+  if (text.charCodeAt(b) >= 0xdc00 && text.charCodeAt(b) <= 0xdfff) b++;
   const middle = text.slice(a, b);
   return `${text.slice(0, a)}\n${note(middle.length, lines(middle))}\n${text.slice(b)}`;
 }
