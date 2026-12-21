@@ -3,12 +3,22 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { localDay } from "./record.js";
+import { compareData, compareText, dayShift, reportData, reportText, unitsOf, type Field } from "./report.js";
 import { scanClaude } from "./scan.js";
 import { bySignal, pickSessions, scanSummary, sessionsTable, signalKey, signalOptions, signalTable, type SignalKey } from "./sessions.js";
 
 const help = () => `vitals: a check-up for your coding agent, from the session logs already on your machine.
 
 Usage:
+  vitals report [--days 7] [--baseline 28] [--until YYYY-MM-DD] [--json]
+      This week against your usual, per model and signal, and what changed at the same time.
+      --until    the day after the window (default: tomorrow, so the window ends today)
+
+  vitals compare --version A B | --model A B | --effort A B [--days 90] [--json]
+      Two versions, models or effort levels side by side. Versions and effort levels are
+      compared within each model.
+
   vitals sessions [--days 30] [--signal <name>] [--all] [--json] [--no-cache]
       One line per session: when, how long, model, version, effort and raw counts.
       --signal   sessions by one signal, worst first, with the counts behind it:
@@ -31,13 +41,32 @@ function version(): string {
   return "unknown";
 }
 
-interface Flags { days: number; all: boolean; json: boolean; cache: boolean; signal?: SignalKey }
+interface Flags {
+  days: number; all: boolean; json: boolean; cache: boolean; signal?: SignalKey;
+  baseline: number; until?: string; compare?: { field: Field; a: string; b: string };
+}
 
-function parseFlags(args: string[]): Flags {
-  const f: Flags = { days: 30, all: false, json: false, cache: true };
+function parseFlags(args: string[], days: number): Flags {
+  const f: Flags = { days, all: false, json: false, cache: true, baseline: 28 };
+  const value = (a: string, i: number) => (a.includes("=") ? a.split("=").slice(1).join("=") : args[i + 1]);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === "--all") f.all = true;
+    const field = /^--(version|model|effort)$/.exec(a)?.[1] as Field | undefined;
+    if (field) {
+      const [x, y] = [args[i + 1], args[i + 2]];
+      if (!x || !y || x.startsWith("--") || y.startsWith("--")) throw new Error(`--${field} needs two values to compare, like --${field} A B`);
+      f.compare = { field, a: x, b: y };
+      i += 2;
+    } else if (a === "--baseline" || a.startsWith("--baseline=")) {
+      const v = value(a, i); if (!a.includes("=")) i++;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 1) throw new Error(`--baseline needs a number of days, got "${v ?? ""}"`);
+      f.baseline = n;
+    } else if (a === "--until" || a.startsWith("--until=")) {
+      const v = value(a, i); if (!a.includes("=")) i++;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v ?? "")) throw new Error(`--until needs a date like 2026-12-01, got "${v ?? ""}"`);
+      f.until = v;
+    } else if (a === "--all") f.all = true;
     else if (a === "--json") f.json = true;
     else if (a === "--no-cache") f.cache = false;
     else if (a === "--signal" || a.startsWith("--signal=")) {
@@ -59,10 +88,15 @@ export function main(argv: string[]): number {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") { console.log(help()); return 0; }
   if (cmd === "--version" || cmd === "-v") { console.log(version()); return 0; }
-  if (cmd !== "sessions") { console.error(`vitals: unknown command "${cmd}". Try: vitals help`); return 2; }
+  if (cmd !== "sessions" && cmd !== "report" && cmd !== "compare") {
+    console.error(`vitals: unknown command "${cmd}". Try: vitals help`);
+    return 2;
+  }
 
   let f: Flags;
-  try { f = parseFlags(rest); } catch (e) { console.error(`vitals: ${(e as Error).message}`); return 2; }
+  try { f = parseFlags(rest, cmd === "report" ? 7 : cmd === "compare" ? 90 : 30); } catch (e) { console.error(`vitals: ${(e as Error).message}`); return 2; }
+  if (cmd === "report") return report(f);
+  if (cmd === "compare") return compare(f);
   const sinceMs = Date.now() - f.days * 86_400_000;
   const { records, stats } = scanClaude({ sinceMs, useCache: f.cache });
   const rows = pickSessions(records, { all: f.all, sinceMs });
@@ -80,6 +114,24 @@ export function main(argv: string[]): number {
   }
   const hidden = f.all ? 0 : pickSessions(records, { all: true, sinceMs }).length - rows.length;
   console.error(`\n${scanSummary(stats, rows.length, hidden)}`);
+  return 0;
+}
+
+function report(f: Flags): number {
+  const until = f.until ?? dayShift(localDay(Date.now()), 1);
+  const from = dayShift(until, -(f.days + f.baseline));
+  const { records } = scanClaude({ sinceMs: new Date(`${from}T00:00:00`).getTime(), useCache: f.cache });
+  const d = reportData(unitsOf(records, f.all), f.days, f.baseline, until);
+  console.log(f.json ? JSON.stringify(d, null, 1) : reportText(d));
+  return 0;
+}
+
+function compare(f: Flags): number {
+  if (!f.compare) { console.error("vitals: compare needs --version A B, --model A B or --effort A B"); return 2; }
+  const from = dayShift(localDay(Date.now()), -f.days);
+  const { records } = scanClaude({ sinceMs: new Date(`${from}T00:00:00`).getTime(), useCache: f.cache });
+  const d = compareData(unitsOf(records, f.all), f.compare.field, f.compare.a, f.compare.b, from);
+  console.log(f.json ? JSON.stringify(d, null, 1) : compareText(d));
   return 0;
 }
 

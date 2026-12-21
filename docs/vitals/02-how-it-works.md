@@ -48,20 +48,27 @@ Per session, then summed per day and week. Each has a short, fixed definition; t
 
 ## Baselines and flags
 
-- **Fingerprint:** agent + model + CLI version + effort level. A signal's baseline is built from sessions with the same agent, by default the last 28 days before the window being checked.
-- **Window:** the last 7 days, or `--since` / `--version` / `--model` / `--effort` for a chosen slice.
-- **Flag:** the window's median is outside the baseline's 10th to 90th percentile band, there are at least 15 sessions on each side, and the change holds within the projects worked on in both (so a new kind of work doesn't look like a worse agent).
-- **What changed:** for each flag, the fingerprint fields that differ between the two sides, ranked by how much of the window they cover.
+- **The unit is the session-day:** one session's work on one local day with one fingerprint (model, CLI version, effort). Sessions are few and long (a month here had 58, some running for days), so whole sessions are too few to compare; a session that runs over several days or changes model, version or effort becomes several session-days.
+- **Like with like:** sides are compared within one model. Version and effort are what the report checks as "what changed".
+- **Window and baseline:** `vitals report` takes the last 7 days against the 28 before them (`--days`, `--baseline`, `--until`). `vitals compare` takes two versions, models or effort levels over the last 90 days; versions and effort levels are compared within each model.
+- **Value:** each side's pooled rate: the signal's count over what it's a rate of (reads over edits, errors over calls, ...), so a long day weighs more than a short one.
+- **Usual range:** the middle 95% of the baseline's value in typical samples of the same number of session-days: the baseline's session-days are drawn at random 2,000 times (seeded, so the answer repeats). A small week gets a wider range than a big one. This replaces the plan's "median outside the 10th to 90th percentile": most signals are rare events, so the median of session-days is 0 almost every week.
+- **A flag needs all of these:**
+  - at least 5 session-days on the side checked and 15 on the baseline, and enough of what the signal is a rate of on both (for example 200 tool calls, 20 edits, 120 active minutes);
+  - the value outside the usual range, and at least 25% away from the usual value;
+  - at least 3 events behind it: seen this week for "higher", expected at the usual rate for "lower" (one stray loop isn't a change);
+  - not one session: with the session that moves the value most left out, the change must still be 25% or more. Otherwise the report says "one session stood out" and names it.
+- **Same projects:** a flag is checked again on the projects both sides worked on. If it doesn't hold there, the report says it may be the work, not the agent.
+- **What changed:** versions and effort levels that make up at least 25 points more of the work (by tool calls) on the side checked than on the baseline.
+- Work per prompt is shown for context and never flagged.
 
-The thresholds are a starting point and are checked in Step 3 against real history: a known version change should be flagged, quiet weeks shouldn't.
-
-## Commands (planned)
+## Commands
 
 ```
 vitals report [--days 7]                 this week against your normal, per signal
 vitals compare --version 2.1.329 2.1.336 two slices side by side (also --model, --effort, --since)
 vitals sessions [--signal blind-edits]   the sessions behind a number, to check by hand
-vitals card                              numbers only, safe to share
+vitals card                              numbers only, safe to share (Step 5)
 ```
 
 ## Privacy
