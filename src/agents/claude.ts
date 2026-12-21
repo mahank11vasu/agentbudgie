@@ -66,6 +66,8 @@ function toOutput(event: string, a: Answer | undefined): HookOutput {
   const specific: Record<string, unknown> = { hookEventName: event };
   if (a.deny) Object.assign(specific, { permissionDecision: "deny", permissionDecisionReason: a.deny });
   if (a.bash) specific.updatedToolOutput = a.bash;
+  // only a successful call's output can be replaced (a failed call's error text can't)
+  else if (a.output && event === "PostToolUse") specific.updatedToolOutput = a.output.response;
   if (a.context) specific.additionalContext = a.context;
   const out: Record<string, unknown> = Object.keys(specific).length > 1 ? { hookSpecificOutput: specific } : {};
   if (a.userMessage) out.systemMessage = a.userMessage;

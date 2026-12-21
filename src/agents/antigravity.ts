@@ -10,7 +10,7 @@
 // - hooks carry no token counts: they're read from the transcript.
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { handle, type Answer, type Event } from "../engine.js";
+import { handle, replacedText, type Answer, type Event } from "../engine.js";
 import type { SessionState } from "../state.js";
 import { antigravityUsage, readNewUsage } from "../usage.js";
 
@@ -120,9 +120,11 @@ function toOutput(event: string, a: Answer | undefined, input: AntigravityInput)
       if (a.deny) Object.assign(out, { decision: "deny", reason: a.deny });
       break;
     case "PostToolUse":
-      if (a.bash) out.overwriteResult = `(agentbudgie shortened this output; the command did run)\n${a.bash.stdout ?? ""}`;
+    {
       // no note beside a result: add it to the end of the result instead
-      else if (a.context) out.overwriteResult = `${input.result ?? ""}\n\n${a.context}`;
+      const text = replacedText(a) ?? (a.context ? input.result ?? "" : undefined);
+      if (text !== undefined) out.overwriteResult = a.context ? `${text}\n\n${a.context}` : text;
+    }
       break;
     case "SessionStart":
     case "PreInvocation": {

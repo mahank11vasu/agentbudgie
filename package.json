@@ -12,7 +12,8 @@
     ".claude-plugin/plugin.json",
     "hooks/hooks.json",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICES.md"
   ],
   "engines": {
     "node": ">=18"

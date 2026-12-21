@@ -7,6 +7,7 @@ import { home, loadConfig, type Config } from "./config.js";
 import { bigNote, trimBash, type BashOutput } from "./rules/bigoutput.js";
 import { dueWarning, measures, over, stopForAgent, stopForUser, warningForAgent } from "./rules/budget.js";
 import { afterCall, afterCompact, afterFailure, beforeCall, freshGuard, type GuardState, type Stat } from "./rules/guard.js";
+import { checkCall, hiddenNote, hideInText, hideInValue, knownValues, mentionedFiles } from "./rules/secrets.js";
 import { latestSavepoint, markOffered, offerText, recordMessage, recordPrompt, recordTool, savepointDue, writeSavepoint } from "./savepoint.js";
 import { safeId, updateState, type SessionState, type Tokens } from "./state.js";
 
@@ -32,6 +33,7 @@ export interface Answer {
   stopLoop?: string;       // stop the agent's loop outright
   context?: string;        // a note for the agent
   bash?: BashOutput;       // replace the Bash output the agent sees
+  output?: { response: unknown; text: string };  // replace another tool's output: same shape, or as text
   userMessage?: string;    // a note for the user
 }
 
@@ -102,8 +104,25 @@ export function handle(session: Session, ev: Event, now = Date.now(), cfgIn?: Co
   return out;
 }
 
+const CHECK_FAILED = "agentbudgie couldn't check this tool call for secrets, so it was refused (the secrets guard fails " +
+  "closed). Try a simpler command; if this keeps happening, tell the user to run `budgie doctor`.";
+const OUTPUT_HIDDEN = "[agentbudgie couldn't check this output for secrets, so it is hidden. The tool did run.]";
+
 function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: number): Answer | undefined {
   if (ev.kind !== "beforeTool") s.deniedRound = false;  // anything else ends a round of tool calls
+  const sec = cfg.secrets;
+  let vals: Map<string, string> | undefined;
+  // the values of secret variables, and of .env files here or named by the command, to hide in output
+  const values = () => (vals ??= knownValues([session.cwd, s.projectDir], process.env,
+    ev.kind !== "prompt" && "input" in ev ? mentionedFiles(String((ev.input as { command?: unknown } | undefined)?.command ?? ""), session.cwd, sec,
+      (ev.input as { file_path?: unknown } | undefined)?.file_path as string | undefined) : []));
+  const caught = (k: "blocked" | "hidden") => { (s.secrets ??= { blocked: 0, hidden: 0 })[k]++; };
+  // keep secrets out of what's saved for the save point too
+  const clean = (text: string | undefined) => (text && sec.enabled ? hideInText(text, values()).text : text);
+  const cleanInput = (input: unknown) => {
+    if (!sec.enabled || !input || typeof input !== "object" || typeof (input as { command?: unknown }).command !== "string") return input;
+    return { ...input, command: clean((input as { command: string }).command) };
+  };
   const ms = measures(s, cfg, now / 1000);
   const o = over(ms);
   // keep the time of the first stop: a stop that goes on is the same stop (its save point stays current)
@@ -118,7 +137,7 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
         const file = cfg.savePoints && savepointDue(s) ? writeSavepoint(s, cfg, now) : s.savepoint?.path;
         return { holdPrompt: stopForUser(o, file) };
       }
-      recordPrompt(s, ev.text);
+      recordPrompt(s, clean(ev.text));
       s.turns++;
       const w = dueWarning(s, cfg, ms);
       return w ? { context: warningForAgent(w.level, w.m) } : undefined;
@@ -132,6 +151,11 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
         s.deniedRound = true;
         return { deny: stopForAgent(o) };
       }
+      if (ev.tool && sec.enabled) {
+        let no: string | undefined;
+        try { no = checkCall(ev.tool, ev.input, session.cwd, values, sec); } catch { no = CHECK_FAILED; }
+        if (no) { caught("blocked"); return { deny: no }; }
+      }
       const why = ev.tool ? beforeCall(guardFor(s, ev.agentId), cfg, ev.tool, ev.input, fileStat) : undefined;
       if (why) return { deny: why };
       if (!ev.agentId) s.steps++;  // a subagent's steps are its own; its tokens count when it ends
@@ -140,14 +164,39 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
     case "afterTool": {
       const g = guardFor(s, ev.agentId);
       afterCall(g, ev.tool, ev.input, ev.response, fileStat, s.steps);
-      recordTool(s, ev.tool, ev.input, true);
-      if (ev.bash) {
-        const t = trimBash(ev.bash, cfg, saver(s.id, ev.saveDir, ev.saveId), ev.outputLimit);
-        if (!t) return undefined;
-        g.caught.trims++;
-        g.caught.trimmedChars += t.cutChars;
-        return { bash: t.output };
+      recordTool(s, ev.tool, cleanInput(ev.input), true);
+      // hide secrets first, so neither the agent nor a saved full output gets them
+      let hidden: Answer | undefined;
+      let bash = ev.bash;
+      let response = ev.response;
+      if (sec.enabled && sec.redact) {
+        try {
+          const r = hideInValue(ev.response, values());
+          const b = !ev.bash ? undefined : ev.bash === ev.response ? r : hideInValue(ev.bash, values());
+          // a shell output comes as both: count it once
+          const hits = b ? b.hits : r.hits;
+          if (hits.length) {
+            caught("hidden");
+            response = r.value;
+            bash = b?.value as BashOutput | undefined;
+            hidden = { context: hiddenNote(hits),
+              userMessage: `agentbudgie: hid ${hits.length === 1 ? "a secret" : `${hits.length} secrets`} in the ${ev.tool} output (${[...new Set(hits)].join(", ")})` };
+          }
+        } catch {
+          return ev.bash ? { bash: { ...ev.bash, stdout: OUTPUT_HIDDEN, stderr: "" } }
+            : { output: { response: typeof ev.response === "string" ? OUTPUT_HIDDEN : ev.response, text: OUTPUT_HIDDEN } };
+        }
       }
+      if (bash) {
+        const t = trimBash(bash, cfg, saver(s.id, ev.saveDir, ev.saveId), ev.outputLimit);
+        if (t) {
+          g.caught.trims++;
+          g.caught.trimmedChars += t.cutChars;
+          return merge(hidden, { bash: t.output });
+        }
+        return hidden ? { ...hidden, bash } : undefined;
+      }
+      if (hidden) return { ...hidden, output: { response, text: typeof response === "string" ? response : JSON.stringify(response) } };
       if (cfg.bigOutput.noteChars === null || g.noted.includes(ev.tool)) return undefined;
       const json = JSON.stringify(ev.response ?? null);
       // an image comes as base64 but costs the agent far fewer tokens than its characters: no note
@@ -157,9 +206,25 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
       return { context: bigNote(ev.tool, size) };
     }
     case "toolFailed": {
-      afterFailure(guardFor(s, ev.agentId), ev.tool, ev.input, ev.error);
-      recordTool(s, ev.tool, ev.input, false, ev.error);
-      return undefined;
+      let error = ev.error;
+      let hidden: Answer | undefined;
+      if (sec.enabled && sec.redact) {
+        try {
+          const h = hideInText(ev.error, values());
+          if (h.hits.length) {
+            caught("hidden");
+            error = h.text;
+            hidden = { context: hiddenNote(h.hits), output: { response: h.text, text: h.text },
+              userMessage: `agentbudgie: hid ${h.hits.length === 1 ? "a secret" : `${h.hits.length} secrets`} in the ${ev.tool} error output` };
+          }
+        } catch {
+          error = OUTPUT_HIDDEN;
+          hidden = { output: { response: OUTPUT_HIDDEN, text: OUTPUT_HIDDEN } };
+        }
+      }
+      afterFailure(guardFor(s, ev.agentId), ev.tool, ev.input, error);
+      recordTool(s, ev.tool, cleanInput(ev.input), false, error);
+      return hidden;
     }
     case "compact": {
       for (const g of Object.values(s.guards ?? {})) afterCompact(g);
@@ -204,6 +269,17 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
       return { userMessage: `agentbudgie: offered the last save point to the agent (${file})`, context: offerText(file, session.cwd) };
     }
   }
+}
+
+/** For agents that can only replace a result with text: the new text with a first line that says
+ * what changed, or undefined when the output stays as it is. */
+export function replacedText(a: Answer): string | undefined {
+  const text = a.bash ? `${a.bash.stdout ?? ""}${a.bash.stderr ? `\n${a.bash.stderr}` : ""}` : a.output?.text;
+  if (text === undefined) return undefined;
+  const cut = !!a.bash && /\[\.\.\. agentbudgie cut /.test(text);
+  const hid = text.includes("[secret hidden by agentbudgie") || text.includes("[agentbudgie couldn't check");
+  const what = cut && hid ? "shortened this output and hid secrets in it" : hid ? "hid secrets in this output" : "shortened this output";
+  return `(agentbudgie ${what}; the ${a.bash ? "command" : "tool"} did run)\n${text}`;
 }
 
 /** For agents with no "after a batch of tool calls" hook: an event, then the end-of-batch checks. */

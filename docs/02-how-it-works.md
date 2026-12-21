@@ -105,9 +105,21 @@ Defaults, chosen to stop runaway sessions without getting in the way of normal o
   "reReads": true,
   "savePoints": true,
   "bigOutput": { "bashChars": 15000, "headShare": 0.4, "noteChars": 60000 },
-  "weights": { "input": 1, "output": 1, "cacheWrite": 1, "cacheRead": 0.1 }
+  "weights": { "input": 1, "output": 1, "cacheWrite": 1, "cacheRead": 0.1 },
+  "secrets": {
+    "enabled": true,
+    "blockFiles": true,
+    "envFiles": "hide",
+    "redact": true,
+    "guardCommands": true,
+    "guardCommits": true,
+    "files": [],
+    "allowFiles": []
+  }
 }
 ```
+
+`envFiles`: `"hide"` lets a `.env` printed unchanged through with its secret values hidden; `"block"` refuses every `.env` read. `files` adds secret file names or globs (`"config/prod.yml"`); `allowFiles` marks names that aren't secret after all (`".env.test"`).
 
 
 `null` means no limit. Every rule can be turned off.
@@ -117,6 +129,23 @@ Defaults, chosen to stop runaway sessions without getting in the way of normal o
 - If our command crashes, times out, or can't read its files, it exits quietly with "carry on". A broken agentbudgie never blocks the agent.
 - Hooks can run at the same time, so state files are written by write-to-temp-then-rename, and each rule reads only its own part.
 - Nothing is sent over the network.
+
+## Secrets guard
+
+`src/rules/secrets.ts`, called by the engine before and after every tool call (see [04](04-roadmap.md), Step 7, for the rules).
+
+- **Before a call:** the call is checked against secret file names, the shell command is split into its simple commands (quotes, pipes, `$(...)`, heredocs and `cd` are followed), and each one is checked: does it show a secret file's contents, print the environment or a secret variable, carry a key, send or copy a secret file, or commit one?
+- **After a call:** every string in the output is checked for known key formats and for the exact values of secret-named variables (from the environment, from `.env` files in the project, and from any `.env` the command named). Matches are replaced; the agent gets a short note, and the user a one-line message.
+
+| | Claude Code | Codex | Gemini CLI | Antigravity CLI |
+|---|---|---|---|---|
+| Secret files | Read, Edit, Grep, shell | shell (no Read tool) | read_file, replace, shell | read_file, edit_file, shell |
+| Hidden in output | rewritten in place, any tool (checked live) | replaced with text | replaced with text | rewritten as text (checked live) |
+| In a failed call's output | not possible: an error's text can't be changed | every result is a normal one | replaced with text | replaced with text |
+
+Not covered on any agent: a secret pasted into a prompt (the agent has it before any hook runs); a secret in an ordinary file, in a format agentbudgie doesn't know, and not in a `.env` or the environment; a value moved through a variable or a script and changed before it's printed; a push to a branch with no upstream yet (its commits were checked when they were made).
+
+`budgie doctor` prints all of this for the machine it runs on.
 
 ## Known limits
 

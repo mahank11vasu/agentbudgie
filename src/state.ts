@@ -44,6 +44,7 @@ export interface SessionState {
   guards?: Record<string, GuardState>;             // loop and re-read memory, per agent ("main" or a subagent id)
   log?: SessionLog;                                // what a save point needs: prompts, files changed, commands
   savepoint?: { at: number; path: string };        // the last save point written
+  secrets?: { blocked: number; hidden: number };   // calls refused and outputs changed by the secrets guard
 }
 
 const IDLE_GAP_MS = 5 * 60_000;  // a gap longer than this is a break, not work

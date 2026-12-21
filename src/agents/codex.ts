@@ -10,7 +10,7 @@
 //   is passed that way;
 // - there's no "after a batch of tool calls" event, so the end-of-batch checks run after each tool.
 import { resolve } from "node:path";
-import { handle, handleThenBatch, type Answer, type Event } from "../engine.js";
+import { handle, handleThenBatch, replacedText, type Answer, type Event } from "../engine.js";
 import type { SessionState } from "../state.js";
 import { codexUsage, readNewUsage } from "../usage.js";
 
@@ -80,7 +80,8 @@ function toOutput(event: string, a: Answer | undefined): CodexOutput {
   const specific: Record<string, unknown> = { hookEventName: event };
   if (a.deny) Object.assign(specific, { permissionDecision: "deny", permissionDecisionReason: a.deny });
   // the only way to change what the agent sees of a result: replace it with text
-  if (a.bash) Object.assign(out, { decision: "block", reason: `(agentbudgie shortened this output; the command did run)\n${a.bash.stdout ?? ""}` });
+  const text = replacedText(a);
+  if (text !== undefined) Object.assign(out, { decision: "block", reason: text });
   if (a.stopLoop && event === "PostToolUse") Object.assign(out, { continue: false, stopReason: a.stopLoop });
   if (a.context) specific.additionalContext = a.context;
   if (Object.keys(specific).length > 1) out.hookSpecificOutput = specific;
