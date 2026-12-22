@@ -183,7 +183,8 @@ test("secrets: Claude Code: a secret file read is refused and counted; a key in 
     tool_response: { type: "text", file: { filePath: join(dir, "config.ts"), content: `aws=${AWS}`, numLines: 1, startLine: 1, totalLines: 1 } } }) as any;
   assert.equal(read.hookSpecificOutput.updatedToolOutput.file.content, "aws=[secret hidden by agentbudgie: aws-access-key]");
   assert.equal(read.hookSpecificOutput.updatedToolOutput.file.totalLines, 1);
-  assert.deepEqual(loadState("sec1")?.secrets, { blocked: 1, hidden: 2 });
+  const sec = loadState("sec1")?.secrets;
+  assert.deepEqual([sec?.blocked, sec?.hidden, sec?.log?.length], [1, 2, 1]);
   // nothing to hide: nothing changes
   assert.equal(runHook({ ...base, hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "ls" },
     tool_response: { stdout: "a b", stderr: "" } }), undefined);

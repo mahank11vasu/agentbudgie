@@ -9,7 +9,8 @@ import { dueWarning, measures, over, stopForAgent, stopForUser, warningForAgent 
 import { afterCall, afterCompact, afterFailure, beforeCall, freshGuard, type GuardState, type Stat } from "./rules/guard.js";
 import { checkCall, hiddenNote, hideInText, hideInValue, knownValues, mentionedFiles } from "./rules/secrets.js";
 import { latestSavepoint, markOffered, offerText, recordMessage, recordPrompt, recordTool, savepointDue, writeSavepoint } from "./savepoint.js";
-import { safeId, updateState, type SessionState, type Tokens } from "./state.js";
+import { homedir } from "node:os";
+import { BLOCK_LOG_MAX, safeId, updateState, type SessionState, type Tokens } from "./state.js";
 
 const HARD_STOP_AFTER_DENIALS = 3;
 const MAX_GUARDS = 50;
@@ -104,6 +105,26 @@ export function handle(session: Session, ev: Event, now = Date.now(), cfgIn?: Co
   return out;
 }
 
+/** A short, safe description of a refused call: the command or file, secret values hidden, home as ~. */
+function blockedWhat(input: unknown, clean: (t: string | undefined) => string | undefined): string {
+  try { return describe(input, clean); } catch { return "(the call couldn't be read)"; }
+}
+
+function describe(input: unknown, clean: (t: string | undefined) => string | undefined): string {
+  const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const raw = typeof i.command === "string" ? i.command
+    : [i.file_path, i.notebook_path, i.path, i.glob].find((x): x is string => typeof x === "string") ?? "";
+  const text = (clean(raw) ?? "").split(homedir()).join("~").replace(/\s+/g, " ").trim();
+  return text.length > 160 ? `${text.slice(0, 159)}…` : text;
+}
+
+function firstSentence(reason: string): string {
+  const t = reason.replace(/^agentbudgie:\s*/, "").split(homedir()).join("~");
+  const end = t.search(/[.:](?:\s|$)/);
+  const s = end > 0 ? t.slice(0, end) : t;
+  return s.length > 120 ? `${s.slice(0, 119)}…` : s;
+}
+
 const CHECK_FAILED = "agentbudgie couldn't check this tool call for secrets, so it was refused (the secrets guard fails " +
   "closed). Try a simpler command; if this keeps happening, tell the user to run `budgie doctor`.";
 const OUTPUT_HIDDEN = "[agentbudgie couldn't check this output for secrets, so it is hidden. The tool did run.]";
@@ -154,7 +175,13 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
       if (ev.tool && sec.enabled) {
         let no: string | undefined;
         try { no = checkCall(ev.tool, ev.input, session.cwd, values, sec); } catch { no = CHECK_FAILED; }
-        if (no) { caught("blocked"); return { deny: no }; }
+        if (no) {
+          caught("blocked");
+          const log = (s.secrets!.log ??= []);
+          log.push({ at: now, tool: ev.tool, what: blockedWhat(ev.input, clean), why: firstSentence(no) });
+          if (log.length > BLOCK_LOG_MAX) log.splice(0, log.length - BLOCK_LOG_MAX);
+          return { deny: no };
+        }
       }
       const why = ev.tool ? beforeCall(guardFor(s, ev.agentId), cfg, ev.tool, ev.input, fileStat) : undefined;
       if (why) return { deny: why };

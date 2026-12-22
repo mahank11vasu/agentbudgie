@@ -44,8 +44,13 @@ export interface SessionState {
   guards?: Record<string, GuardState>;             // loop and re-read memory, per agent ("main" or a subagent id)
   log?: SessionLog;                                // what a save point needs: prompts, files changed, commands
   savepoint?: { at: number; path: string };        // the last save point written
-  secrets?: { blocked: number; hidden: number };   // calls refused and outputs changed by the secrets guard
+  secrets?: { blocked: number; hidden: number; log?: BlockEntry[] };  // calls refused and outputs changed by the secrets guard
 }
+
+/** One refusal by the secrets guard, kept so the user can check later that it was right (`budgie blocks`).
+ * `what` is the call with secret values hidden, shortened; it stays on this machine. */
+export interface BlockEntry { at: number; tool: string; what: string; why: string }
+export const BLOCK_LOG_MAX = 30;  // per session: the latest ones
 
 const IDLE_GAP_MS = 5 * 60_000;  // a gap longer than this is a break, not work
 const LOCK_WAIT_MS = 300;
@@ -70,6 +75,21 @@ export function freshState(id: string, agent: string, now: number): SessionState
     read: { offset: 0, recentIds: [] }, warned: [],
     extra: { tokens: 0, turns: 0, steps: 0, minutes: 0, usd: 0 },
   };
+}
+
+/** Every secrets refusal logged in sessions active since this time, oldest first. */
+export function blockLog(since: number): (BlockEntry & { session: string; agent: string })[] {
+  const out: (BlockEntry & { session: string; agent: string })[] = [];
+  let names: string[] = [];
+  try { names = readdirSync(sessionsDir()).filter((n) => n.endsWith(".json")); } catch { return out; }
+  for (const n of names) {
+    try {
+      const st = JSON.parse(readFileSync(join(sessionsDir(), n), "utf8")) as SessionState;
+      if ((st.lastEventAt ?? 0) < since) continue;
+      for (const e of st.secrets?.log ?? []) if (e.at >= since) out.push({ ...e, session: st.id, agent: st.agent });
+    } catch { /* a file being written, or not ours */ }
+  }
+  return out.sort((a, b) => a.at - b.at);
 }
 
 export function loadState(id: string): SessionState | undefined {

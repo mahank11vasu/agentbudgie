@@ -10,7 +10,7 @@ import { loadConfig } from "./config.js";
 import { hookMain, statusLineMain } from "./hook.js";
 import { AGENTS, MARK, applyInit, applyUninstall, planInit, planUninstall, type AgentName, type Plan } from "./install.js";
 import { exampleExtend, fmt, measures, over } from "./rules/budget.js";
-import { latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
+import { blockLog, latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
 import { readNewUsage, usageFor } from "./usage.js";
 import { emptyResult, recentSessionFiles, replayFile } from "./replay.js";
 import { writeSavepoint } from "./savepoint.js";
@@ -32,6 +32,8 @@ const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
         where the tokens went and how much was waste: the latest session, or the last N days
   budgie replay [FILES...] [--days N] [--examples N] [--only loop|failure|reread] [--json]
         play recorded Claude Code sessions through the loop, re-read and big output rules
+  budgie blocks [--days N] [--json]
+        what the secrets guard refused, and why (last 7 days by default), to check none were wrong stops
   budgie doctor
         what's installed, what's on, and what the secrets guard can enforce on each agent
 
@@ -287,6 +289,26 @@ async function replay(args: string[]): Promise<void> {
   console.log("\nAn estimate: see the note at the top of src/replay.ts.");
 }
 
+function blocks(args: string[]): void {
+  const d = option(args, "days");
+  const days = d === undefined ? 7 : Number(d);
+  if (!(days > 0)) {
+    console.error("--days needs a number of days, like --days 7");
+    process.exitCode = 1;
+    return;
+  }
+  const list = blockLog(Date.now() - days * 86_400_000);
+  if (flag(args, "json")) { console.log(JSON.stringify(list, null, 2)); return; }
+  const span = `the last ${days} day${days === 1 ? "" : "s"}`;
+  if (!list.length) { console.log(`The secrets guard refused nothing in ${span}.`); return; }
+  console.log(`The secrets guard refused ${list.length} call${list.length === 1 ? "" : "s"} in ${span} (secret values hidden):\n`);
+  for (const e of list) {
+    const when = new Date(e.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    console.log(`  ${when}  ${e.tool}: ${e.what}\n      why: ${e.why}`);
+  }
+  console.log("\nA refusal that should have run is a wrong stop: allow the file in secrets.allowFiles, or report it.");
+}
+
 async function main(argv: string[]): Promise<void> {
   const [cmd, ...args] = argv;
   switch (cmd) {
@@ -299,6 +321,7 @@ async function main(argv: string[]): Promise<void> {
     case "savepoint": return savepoint(args);
     case "report": return report(args);
     case "replay": return replay(args);
+    case "blocks": return blocks(args);
     case "doctor": console.log(doctorText(process.cwd())); return;
     case "--version": case "-v": console.log(version()); return;
     default: console.log(HELP);

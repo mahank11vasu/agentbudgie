@@ -412,8 +412,10 @@ const envFileMsg = (f: string) =>
 const READERS = new Set(["cat", "tac", "head", "tail", "less", "more", "most", "bat", "batcat", "nl", "cut", "sort", "uniq",
   "diff", "sdiff", "colordiff", "comm", "paste", "join", "jq", "yq", "column", "tr", "rev", "fold", "fmt", "pr", "iconv",
   "dd", "base64", "base32", "basenc", "xxd", "od", "hexdump", "hd", "strings", "awk", "gawk", "mawk", "sed", "gsed",
-  "grep", "egrep", "fgrep", "rg", "ag", "ack", "vi", "vim", "nvim", "nano", "emacs", "code", "open", "pbcopy", "xclip",
+  "grep", "egrep", "fgrep", "rg", "ag", "ack", "vi", "vim", "nvim", "nano", "emacs", "pbcopy", "xclip",
   "openssl", "tar", "zip", "gzip", "bzip2", "xz", "zstd", "split", "csplit", "expand", "unexpand", "look", "wc"]);
+// `code FILE` and `open FILE` hand the file to a window the user sees: nothing reaches the agent, so they
+// are not readers (a terminal editor like vim can print the screen to the agent's output, so it stays one)
 const SENDERS = new Set(["curl", "wget", "http", "https", "xh", "nc", "ncat", "netcat", "socat"]);
 
 /**
@@ -551,6 +553,19 @@ function fileReadBy(cmd: string, args: string[], inputs: string[], cfg: Config["
   return hit ? (cfg.envFiles === "hide" && envLike(hit, cfg) ? changedMsg(hit) : fileMsg(hit)) : undefined;
 }
 
+/** Is this segment's output only counted or tested (env | grep -c NAME, printenv | wc -l, env | grep -q X)?
+ * Filters that keep lines whole may come first; the counter prints numbers, never values. */
+function countsOnly(segs: Segment[], k: number): boolean {
+  for (let j = k; segs[j]?.pipe && segs[j + 1]; j++) {
+    const next = commandWord(segs[j + 1].words);
+    if (next.cmd === "wc") return true;
+    if (/^(?:e|f)?grep$|^rg$/.test(next.cmd) && !next.args.some((a) => /^-[a-zA-Z]*o/.test(a) || a === "--only-matching") &&
+      next.args.some((a) => /^-[a-zA-Z]*[cqlL][a-zA-Z]*$/.test(a) || /^--(?:count|quiet|silent|files-with(?:out)?-matches)$/.test(a))) return true;
+    if (!verbatim(next.cmd, next.args)) return false;
+  }
+  return false;
+}
+
 /** Where a segment's output goes: "unchanged" (to the agent as is, maybe through filters that keep
  * lines whole), "masked" (through a sed that drops every value) or "changed". */
 function pipedSafely(segs: Segment[], k: number): "unchanged" | "masked" | "changed" {
@@ -658,7 +673,7 @@ export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 
     }
     if (cfg.guardCommands) {
       if (ENV_DUMPS.has(cmd) && (cmd === "env" ? !args.length || args.every((a) => a.startsWith("-")) :
-        !args.length || args.some((a) => secretName(a))) && pipedSafely(segs, k) !== "masked")
+        !args.length || args.some((a) => secretName(a))) && pipedSafely(segs, k) !== "masked" && !countsOnly(segs, k))
         return "agentbudgie: printing the environment is blocked: it holds secrets (keys, tokens, passwords). " +
           "Check for one variable without its value instead, for example: [ -n \"$API_KEY\" ] && echo set.";
       if ((cmd === "export" || cmd === "declare" || cmd === "typeset") && (!args.length || args.every((a) => /^-[pxr]+$/.test(a))))

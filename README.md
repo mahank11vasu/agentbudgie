@@ -55,7 +55,7 @@ DB_PASSWORD=[secret hidden by agentbudgie: DB_PASSWORD]
 PUBLIC_URL=https://example.com
 ```
 
-`node build/src/cli.js doctor` shows what the secrets guard enforces on each agent. To turn it off, put `"secrets": { "enabled": false }` in `~/.agentbudgie/config.json`. Every bypass tried, and what happens to it, is in [test/secrets-corpus.ts](test/secrets-corpus.ts).
+`node build/src/cli.js doctor` shows what the secrets guard enforces on each agent. `node build/src/cli.js blocks` lists what it refused in the last 7 days and why (values hidden), so a wrong stop is easy to spot. To turn it off, put `"secrets": { "enabled": false }` in `~/.agentbudgie/config.json`. Every bypass tried, and what happens to it, is in [test/secrets-corpus.ts](test/secrets-corpus.ts).
 
 ## Docs
 
