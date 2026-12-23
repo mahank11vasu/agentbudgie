@@ -9,7 +9,7 @@
 // Key formats are adapted from gitleaks' rules (MIT, see NOTICES.md). There is no matching on
 // randomness alone: it stops on hashes, commit ids and lockfiles.
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { DEFAULTS, type Config } from "../config.js";
@@ -87,8 +87,13 @@ export function parseEnvFile(text: string): [string, string][] {
   return out;
 }
 
+// Variables a front-end build puts into the page for every visitor to read: public by design
+const PUBLIC_PREFIX = /^(?:NEXT_PUBLIC|EXPO_PUBLIC|NUXT_PUBLIC|VITE|REACT_APP|GATSBY|PUBLIC|STORYBOOK)_/i;
+
 function usableValue(v: string, strict: boolean): boolean {
   if (v.length < 8 || placeholder(v) || /\s/.test(v.trim()) && v.length < 20) return false;
+  // a plain email address under an ordinary name (CONTACT_EMAIL=info@shop1.com) is not a key
+  if (strict && /^[^\s@:/]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(v)) return false;
   // a value under a name that doesn't say "secret" is only hidden if it really looks like a key
   // (a link with no password in it, like redis://localhost:6379, is not a key)
   return !strict || (v.length >= 16 && /[0-9]/.test(v) && /[A-Za-z]/.test(v) && !/^[a-z][a-z0-9+.-]*:\/\/[^@\s]*$/i.test(v));
@@ -142,6 +147,8 @@ export function knownValues(dirs: (string | undefined)[], env: NodeJS.ProcessEnv
     try { text = readFileSync(p, "utf8"); } catch { continue; }
     if (text.length > 1_000_000) continue;
     for (const [k, v] of parseEnvFile(text)) {
+      // NEXT_PUBLIC_CONTACT_EMAIL ends up in the page anyway; NEXT_PUBLIC_STRIPE_SECRET_KEY still says secret
+      if (PUBLIC_PREFIX.test(k) && !secretName(k.replace(PUBLIC_PREFIX, ""))) continue;
       if (CLEAR_SECRET_NAME.test(k) && secretName(k) ? usableUnderSecretName(v) : usableValue(v, !secretName(k))) vals.set(v, k);
     }
   }
@@ -493,7 +500,15 @@ function masksValues(cmd: string, args: string[]): boolean {
   });
 }
 
-function fileReadBy(cmd: string, args: string[], inputs: string[], cfg: Config["secrets"], hide = false, masked = false): string | undefined {
+/** The name a copy gets: into a folder (cp .env.local . / cp .env dir/ / cp -t dir .env), it keeps its own. */
+function copyTarget(src: string, dest: string, folder: boolean, cwd?: string): string {
+  let isDir = folder || /^(?:\.{1,2}|~)$/.test(dest) || /[\/]$/.test(dest);
+  if (!isDir && cwd) try { isDir = statSync(resolve(cwd, expandHome(dest))).isDirectory(); } catch { /* not there yet: a file name */ }
+  return isDir ? join(dest, basename(src)) : dest;
+}
+
+function fileReadBy(cmd: string, args: string[], inputs: string[], cfg: Config["secrets"], hide = false, masked = false,
+                    cwd?: string): string | undefined {
   const plain = args.filter((a) => !a.startsWith("-"));
   // find only lists names, unless it runs something on what it finds
   if (cmd === "find") {
@@ -511,12 +526,20 @@ function fileReadBy(cmd: string, args: string[], inputs: string[], cfg: Config["
     return sub === "show" || sub === "diff" || sub === "log" || sub === "blame" || sub === "cat-file" ? fileMsg(f) : undefined;
   }
   if (COPIERS.has(cmd)) {
-    if (plain.length < 2) return undefined;
-    const dest = plain[plain.length - 1];
-    const src = plain.slice(0, -1).find((a) => namesSecret(a, cfg));
-    // a copy to another secret file (a worktree's .env, .env.backup) stays protected
-    if (!src || namesSecret(dest, cfg)) return undefined;
-    return /^[^/]*:/.test(dest) && !/^[A-Za-z]:[\\/]/.test(dest)
+    const t = args.findIndex((a) => a === "-t" || a === "--target-directory");
+    const tEq = args.find((a) => a.startsWith("--target-directory="));
+    const folderArg = t >= 0 ? args[t + 1] : tEq?.slice(tEq.indexOf("=") + 1);
+    const files = t >= 0 ? plain.filter((a) => a !== folderArg) : plain;
+    if (folderArg === undefined && files.length < 2) return undefined;
+    const dest = folderArg ?? files[files.length - 1];
+    const srcs = folderArg === undefined ? files.slice(0, -1) : files;
+    const src = srcs.find((a) => namesSecret(a, cfg));
+    // a copy to another secret file (a worktree's .env, .env.backup, or a folder where it keeps its name) stays protected
+    if (!src) return undefined;
+    const remote = /^[^/]*:/.test(dest) && !/^[A-Za-z]:[\\/]/.test(dest);
+    if (!remote && srcs.filter((a) => namesSecret(a, cfg))
+      .every((a) => namesSecret(copyTarget(a, dest, folderArg !== undefined, cwd), cfg))) return undefined;
+    return remote
       ? `agentbudgie: sending ${src} to another machine is blocked: it holds secrets. Ask the user to do it.`
       : `agentbudgie: copying ${src} to a file with an ordinary name is blocked: the copy could be read freely. ` +
         "Copy it to another .env name, or ask the user.";
@@ -704,7 +727,7 @@ export function checkCommand(commandIn: string, cfg: Config["secrets"], depth = 
     // sed 's/a/b/' .env.local > .env: the output goes into another secret file, not to the agent
     if (READERS.has(cmd) && seg.outputs.length && !seg.pipe && seg.outputs.every((o) => namesSecret(o, cfg))) continue;
     const masked = piped === "masked";
-    const f = fileReadBy(cmd, args, seg.inputs, cfg, masked || (depth === 0 && piped === "unchanged" && dir !== undefined), masked);
+    const f = fileReadBy(cmd, args, seg.inputs, cfg, masked || (depth === 0 && piped === "unchanged" && dir !== undefined), masked, dir);
     if (f) return f;
   }
   return undefined;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULTS } from "../src/config.js";
@@ -148,4 +148,25 @@ test("a script handed to a shell or interpreter is checked: heredocs and -c / -e
   assert.equal(checkCommand(`node -e "console.log(process.version)"`, SEC, 0, "/p"), undefined);
   assert.equal(checkCommand(`python3 -c "print(open('${E}.example').read())"`, SEC, 0, "/p"), undefined);
   assert.equal(checkCommand(`export $(cat ${E} | xargs) && node app.js`, SEC, 0, "/p"), undefined);
+});
+
+// made-up values, built at run time so the file itself holds nothing that looks like a key
+const FAKE1 = ["made-up", "signing", "value-998877"].join("-");
+const FAKE2 = ["a1b2c3d4", "e5f6g7h8i9j0"].join("");
+
+test("fixes: public front-end variables and plain emails are not secrets; a public name that says secret still is", () => {
+  const vals = knownValues([envDir(".env.local", [
+    "NEXT_PUBLIC_CONTACT_EMAIL=info@shop1sports.com", "VITE_API_BASE=https://api2.acme.io/v1abc",
+    "SUPPORT_EMAIL=help123@acme-mail.com", `NEXT_PUBLIC_STRIPE_SECRET_KEY=${FAKE1}`,
+    `SERVICE_KEY=${FAKE2}`, ""].join("\n"))], {});
+  for (const v of ["info@shop1sports.com", "https://api2.acme.io/v1abc", "help123@acme-mail.com"]) assert.ok(!vals.has(v), v);
+  assert.ok(vals.has(FAKE1));
+  assert.ok(vals.has(FAKE2));
+});
+
+test("fixes: copying a .env into an existing folder keeps its name and is let through", () => {
+  const dir = envDir(".env.local", "API_KEY=abc\n");
+  mkdirSync(join(dir, "wt"));
+  assert.equal(checkCommand("cp .env.local wt", SEC, 0, dir), undefined);
+  assert.ok(checkCommand("cp .env.local notes", SEC, 0, dir), "a name that is not a folder is an ordinary file");
 });
