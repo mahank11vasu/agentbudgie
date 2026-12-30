@@ -108,6 +108,14 @@ test("going back: the saved output, a file the command named, or the same comman
   assert.equal(g.caught.wentBack, 3);
 });
 
+test("going back to a saved output on Windows (backslash paths)", () => {
+  const g = freshGuard();
+  noteCut(g, { kind: "./build.sh", files: [], saved: "C:\\Users\\dev\\AppData\\Local\\Temp\\agentbudgie-output-w1.txt", chars: 3_000 });
+  wentBack(g, "Read", { file_path: "C:\\Users\\dev\\AppData\\Local\\Temp\\agentbudgie-output-w1.txt" });
+  assert.equal(g.caught.wentBack, 1);
+  assert.deepEqual(g.noCut, ["./build.sh"]);
+});
+
 test("not going back: other work, edits, and anything after the watch window", () => {
   const g = freshGuard();
   noteCut(g, { kind: "./build.sh", files: ["app.ts"], saved: "/s/agentbudgie-output-c3.txt", chars: 6_000 });

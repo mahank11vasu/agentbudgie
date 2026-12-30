@@ -207,7 +207,9 @@ export function wentBack(g: GuardState, tool: string, input: unknown, kind?: str
   let hit: Cut | undefined;
   for (const c of g.cuts) {
     if (hit || !reads) continue;
-    const savedRead = c.saved !== undefined && text.includes(c.saved.slice(c.saved.lastIndexOf("/") + 1));
+    // by the file's name, so a Windows path (backslashes, escaped twice in JSON) matches too
+    const savedName = c.saved?.split(/[\\/]/).pop();
+    const savedRead = savedName !== undefined && savedName.length > 0 && text.includes(savedName);
     const fileRead = c.files.some((f) => text.includes(f));
     const narrowed = cmd !== undefined && c.kind !== undefined && kind === c.kind && /\|/.test(cmd);
     if (savedRead || fileRead || narrowed) hit = c;
