@@ -12,6 +12,7 @@
     ".claude-plugin/plugin.json",
     "hooks/hooks.json",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE",
     "NOTICES.md"
   ],
