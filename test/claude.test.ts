@@ -114,7 +114,7 @@ test("Step 2 through the hooks: a loop is refused, a big Bash output is trimmed 
   assert.equal(deny.hookSpecificOutput.permissionDecision, "deny");
   assert.match(deny.hookSpecificOutput.permissionDecisionReason, /identical call/);
 
-  const trimmed = runHook({ ...base, tool_name: "Bash", tool_input: { command: "cat huge.log" }, tool_use_id: "big1",
+  const trimmed = runHook({ ...base, tool_name: "Bash", tool_input: { command: "./build.sh" }, tool_use_id: "big1",
     hook_event_name: "PostToolUse", tool_response: { stdout: "y\n".repeat(11_000), stderr: "", interrupted: false, isImage: false } }) as any;
   const out = trimmed.hookSpecificOutput.updatedToolOutput;
   assert.ok(out.stdout.length < 16_000);

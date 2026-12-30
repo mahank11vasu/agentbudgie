@@ -54,7 +54,7 @@ test("Codex: the same failing command with the same output is stopped as a loop"
 test("Codex: a big shell output is replaced by its cut version", () => {
   const { proj, rollout } = setup({ budget: { ...NO_LIMITS } });
   const out = runCodexHook({ session_id: "c2", transcript_path: rollout, cwd: proj, hook_event_name: "PostToolUse",
-    tool_name: "Bash", tool_input: { command: "cat big.log" }, tool_use_id: "call_9", tool_response: "row\n".repeat(5000) }) as any;
+    tool_name: "Bash", tool_input: { command: "./build.sh" }, tool_use_id: "call_9", tool_response: "row\n".repeat(5000) }) as any;
   assert.equal(out.decision, "block");
   assert.match(out.reason, /^\(agentbudgie shortened this output; the command did run\)/);
   assert.match(out.reason, /agentbudgie-output-call_9\.txt/);

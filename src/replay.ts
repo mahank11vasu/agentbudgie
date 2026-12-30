@@ -130,7 +130,9 @@ export function replayer(path: string, cfg: Config, r: ReplayResult, maxExamples
           afterCall(g, call.name, call.input, response, stat, step, now);
           if (call.name === "Read") lastReadSize.set(JSON.stringify(call.input), sizeOf(b.content));
           if (call.name === "Bash" && response && typeof response === "object") {
-            const t = trimBash(response as BashOutput, cfg, () => "(saved file)", CLAUDE_OUTPUT_LIMIT);
+            const cmd = (call.input as { command?: unknown } | undefined)?.command;
+            const t = trimBash(response as BashOutput, cfg, () => "(saved file)", CLAUDE_OUTPUT_LIMIT,
+              { command: typeof cmd === "string" ? cmd : undefined });
             if (t) {
               r.trims++;
               r.trimmedChars += t.cutChars;

@@ -82,6 +82,16 @@ Coding agents read `.env` files, print keys into tool output and sometimes commi
 - **So far:** built on all four agents; 87 tests pass. Live runs on Claude Code and Antigravity CLI: `.env` and source files came back with the values hidden (Bash and Read output alike), key files, `printenv` and `cat .env | base64` were refused, a `git add … && git commit` holding a key was refused, and no fake value appeared in the agent's reply. Replayed on a week of real use (41,552 tool calls): the first version would have refused 2.8% of them, nearly all wrongly; after the fixes below it refuses 0.14% (60), each a read that would have printed a value or part of one.
 - **Found on the way:** heredoc text was read as commands; a plain `*` was taken to match `.env`; grep patterns were taken for file names; scripts that load `.env` to do their work were refused; agents often strip values themselves (`grep NAME .env | sed 's/=.*/=<set>/'`), which is now let through; the key id in a signed download link (`X-Amz-Credential=`) is an id, not a secret, and hiding it broke the link; `tokenAmount = …` and `process.env.X` looked like secret assignments; and the live run showed `git add x && git commit` slipped past a check of what was already staged.
 
+## 0.1.1: cuts that stick ✅
+
+- **Why:** a check of 567 real cuts from daily use found that 89% were files the agent had printed on purpose (`cat`, `sed -n A,Bp`, `head`), and that after 73% of all cuts the agent read the same file again within its next 4 calls. Only about 22% of the characters cut stayed saved: the rest came back with an extra call. The report's "tokens cut" counted all of it.
+- Never cut a file the agent printed on purpose, or JSON.
+- Keep the error, failure, warning and diff-header lines from the part that is cut.
+- Watch for the agent going back after a cut, and stop cutting that kind of command for the session.
+- `budgie report` shows how many cuts the agent went back for and the savings that stuck; cuts recorded before 0.1.1 are flagged.
+- **Result:** run over the same 567 cuts, 0.1.1 leaves 523 whole (the agent had gone back for 74% of those). 126 tests; big-output accuracy cases 35 → 48, all right.
+- **Not changed, by design:** the loop, repeat-failure and re-read stops refuse once and let a deliberate repeat through. Only budgets and the secrets guard are hard stops.
+
 ## Accuracy
 
 How often each rule steps in when it should, and lets a call through when it should. `npm run accuracy` prints the table from [test/accuracy/](../test/accuracy/): 556 hand-labelled cases, each marked "should step in" or "should let through" (secrets in output, `.env` values, commands, file tools, commits, loops, repeat failures, re-reads, big output). A wrong stop is a false positive, a miss is a false negative; precision is stops that were right out of all stops, recall is stops made out of stops that were due. The tests fail if a case marked as a known gap starts passing, so the gap list can't go stale.

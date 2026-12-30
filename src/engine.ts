@@ -4,9 +4,9 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { home, loadConfig, type Config } from "./config.js";
-import { bigNote, trimBash, type BashOutput } from "./rules/bigoutput.js";
+import { bigNote, commandKind, filesIn, trimBash, type BashOutput } from "./rules/bigoutput.js";
 import { dueWarning, measures, over, stopForAgent, stopForUser, warningForAgent } from "./rules/budget.js";
-import { afterCall, afterCompact, afterFailure, beforeCall, freshGuard, type GuardState, type Stat } from "./rules/guard.js";
+import { afterCall, afterCompact, afterFailure, beforeCall, freshGuard, noteCut, wentBack, type GuardState, type Stat } from "./rules/guard.js";
 import { checkCall, hiddenNote, hideInText, hideInValue, knownValues, mentionedFiles } from "./rules/secrets.js";
 import { latestSavepoint, markOffered, offerText, recordMessage, recordPrompt, recordTool, savepointDue, writeSavepoint } from "./savepoint.js";
 import { homedir } from "node:os";
@@ -192,6 +192,10 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
       const g = guardFor(s, ev.agentId);
       afterCall(g, ev.tool, ev.input, ev.response, fileStat, s.steps);
       recordTool(s, ev.tool, cleanInput(ev.input), true);
+      const command = typeof (ev.input as { command?: unknown } | undefined)?.command === "string"
+        ? (ev.input as { command: string }).command : undefined;
+      const kind = commandKind(command);
+      wentBack(g, ev.tool, ev.input, kind);  // did the agent go back for something cut earlier?
       // hide secrets first, so neither the agent nor a saved full output gets them
       let hidden: Answer | undefined;
       let bash = ev.bash;
@@ -215,10 +219,11 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
         }
       }
       if (bash) {
-        const t = trimBash(bash, cfg, saver(s.id, ev.saveDir, ev.saveId), ev.outputLimit);
+        const t = trimBash(bash, cfg, saver(s.id, ev.saveDir, ev.saveId), ev.outputLimit, { command, skipKinds: g.noCut });
         if (t) {
           g.caught.trims++;
           g.caught.trimmedChars += t.cutChars;
+          noteCut(g, { kind, files: filesIn(command), saved: t.saved, chars: t.cutChars });
           return merge(hidden, { bash: t.output });
         }
         return hidden ? { ...hidden, bash } : undefined;
@@ -249,7 +254,10 @@ function step(s: SessionState, session: Session, ev: Event, cfg: Config, now: nu
           hidden = { output: { response: OUTPUT_HIDDEN, text: OUTPUT_HIDDEN } };
         }
       }
-      afterFailure(guardFor(s, ev.agentId), ev.tool, ev.input, error);
+      const fg = guardFor(s, ev.agentId);
+      afterFailure(fg, ev.tool, ev.input, error);
+      const fcmd = (ev.input as { command?: unknown } | undefined)?.command;
+      wentBack(fg, ev.tool, ev.input, commandKind(typeof fcmd === "string" ? fcmd : undefined));  // grep with no match fails
       recordTool(s, ev.tool, cleanInput(ev.input), false, error);
       return hidden;
     }

@@ -64,7 +64,7 @@ test("Gemini: an unchanged file read again is refused once", () => {
 test("Gemini: a big shell output is replaced by its cut version, the full one saved", () => {
   const { proj, transcript } = setup({ budget: { ...NO_LIMITS } });
   const out = runGeminiHook({ session_id: "g3", transcript_path: transcript, cwd: proj, hook_event_name: "AfterTool",
-    tool_name: "run_shell_command", tool_input: { command: "cat big.log" },
+    tool_name: "run_shell_command", tool_input: { command: "./build.sh" },
     tool_response: { llmContent: `Output: ${"line\n".repeat(6000)}` } }) as any;
   assert.equal(out.decision, "deny");
   assert.match(out.reason, /^\(agentbudgie shortened this output; the command did run\)/);

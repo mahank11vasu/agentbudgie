@@ -10,8 +10,15 @@ export interface GuardState {
   reads: Record<string, Read>;                          // by read key (path + range)
   deniedRead?: string;                                  // read refused once: let it through if asked again now
   noted: string[];                                      // tools already told about a big output
-  caught: { loops: number; failures: number; rereads: number; trims: number; trimmedChars: number };
+  cuts?: Cut[];                                         // recent big-output cuts, watched for the agent going back
+  noCut?: string[];                                     // kinds of command not to cut again in this session
+  caught: { loops: number; failures: number; rereads: number; trims: number; trimmedChars: number;
+            wentBack?: number; wentBackChars?: number };  // cuts the agent went back for, and their size
 }
+
+/** A big output that was cut: if the agent reads the same file or the saved output within the next
+ * few calls, the cut didn't save anything, and that kind of command is left whole from then on. */
+export interface Cut { kind?: string; files: string[]; saved?: string; chars: number; left: number }
 
 export interface Read { path: string; size: number; mtimeMs: number; step: number }
 export type Stat = (path: string) => { size: number; mtimeMs: number } | undefined;
@@ -23,7 +30,7 @@ export const LOOP_GAP_MS = 2 * 60_000;
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 export function freshGuard(): GuardState {
-  return { reads: {}, noted: [], caught: { loops: 0, failures: 0, rereads: 0, trims: 0, trimmedChars: 0 } };
+  return { reads: {}, noted: [], caught: { loops: 0, failures: 0, rereads: 0, trims: 0, trimmedChars: 0, wentBack: 0, wentBackChars: 0 } };
 }
 
 function hash(text: string): string {
@@ -171,4 +178,45 @@ export function afterFailure(g: GuardState, tool: string, input: unknown, error:
 export function afterCompact(g: GuardState): void {
   g.reads = {};
   g.deniedRead = undefined;
+}
+
+// ---------- going back after a cut
+
+/** How many calls after a cut still count as going back for it. */
+export const CUT_WATCH = 4;
+const MAX_CUTS = 5;
+const READ_TOOLS = new Set(["Read", "Grep", "View", "read_file", "view_file"]);
+const NARROWING = /\b(cat|sed|head|tail|grep|rg|awk|nl|less|more|bat|jq|cut|wc)\b/;
+
+/** Remember a cut, to notice if the agent goes back for what was cut. */
+export function noteCut(g: GuardState, cut: Omit<Cut, "left">): void {
+  (g.cuts ??= []).push({ ...cut, left: CUT_WATCH });
+  if (g.cuts.length > MAX_CUTS) g.cuts.splice(0, g.cuts.length - MAX_CUTS);
+}
+
+/**
+ * Called for every tool call after a cut. If the call reads the saved full output, reads one of the
+ * files the cut command named, or re-runs the same kind of command narrowed down (`| grep`, `| tail`),
+ * the agent went back: count it, and stop cutting that kind of command for the rest of the session.
+ */
+export function wentBack(g: GuardState, tool: string, input: unknown, kind?: string): Cut | undefined {
+  if (!g.cuts?.length) return undefined;
+  const text = JSON.stringify(input ?? null);
+  const cmd = typeof inputOf(input).command === "string" ? inputOf(input).command as string : undefined;
+  const reads = READ_TOOLS.has(tool) || (cmd !== undefined && NARROWING.test(cmd));
+  let hit: Cut | undefined;
+  for (const c of g.cuts) {
+    if (hit || !reads) continue;
+    const savedRead = c.saved !== undefined && text.includes(c.saved.slice(c.saved.lastIndexOf("/") + 1));
+    const fileRead = c.files.some((f) => text.includes(f));
+    const narrowed = cmd !== undefined && c.kind !== undefined && kind === c.kind && /\|/.test(cmd);
+    if (savedRead || fileRead || narrowed) hit = c;
+  }
+  if (hit) {
+    g.caught.wentBack = (g.caught.wentBack ?? 0) + 1;
+    g.caught.wentBackChars = (g.caught.wentBackChars ?? 0) + hit.chars;
+    if (hit.kind && !(g.noCut ??= []).includes(hit.kind)) g.noCut.push(hit.kind);
+  }
+  g.cuts = g.cuts.filter((c) => c !== hit && --c.left > 0);
+  return hit;
 }

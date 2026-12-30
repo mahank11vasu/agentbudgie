@@ -42,7 +42,7 @@ export interface Report {
   wasteChars: number;                  // unchanged re-reads + output over the cut size
   since?: number;                      // the window's start, if the report has one
   guarded?: { sessions: number; stopped: number; savepoints: number; loops: number; failures: number;
-              rereads: number; trims: number; trimmedChars: number };
+              rereads: number; trims: number; trimmedChars: number; wentBack: number; wentBackChars: number; oldTrims: number };
 }
 
 function zero(): Tokens {
@@ -182,7 +182,7 @@ function guarded(ids: Set<string>): Report["guarded"] {
   } catch {
     return undefined;
   }
-  const g = { sessions: 0, stopped: 0, savepoints: 0, loops: 0, failures: 0, rereads: 0, trims: 0, trimmedChars: 0 };
+  const g = { sessions: 0, stopped: 0, savepoints: 0, loops: 0, failures: 0, rereads: 0, trims: 0, trimmedChars: 0, wentBack: 0, wentBackChars: 0, oldTrims: 0 };
   for (const n of names) {
     if (!ids.has(basename(n, ".json"))) continue;
     let s: SessionState;
@@ -200,6 +200,9 @@ function guarded(ids: Set<string>): Report["guarded"] {
       g.rereads += gs.caught?.rereads ?? 0;
       g.trims += gs.caught?.trims ?? 0;
       g.trimmedChars += gs.caught?.trimmedChars ?? 0;
+      if (gs.caught?.trims && gs.caught.wentBack === undefined) g.oldTrims += gs.caught.trims;  // recorded before 0.1.1
+      g.wentBack += gs.caught?.wentBack ?? 0;
+      g.wentBackChars += gs.caught?.wentBackChars ?? 0;
     }
   }
   return g.sessions ? g : undefined;
@@ -335,7 +338,14 @@ export function formatReport(r: Report, label: string): string {
     out.push(`What agentbudgie did (${g.sessions} guarded session${g.sessions === 1 ? "" : "s"})`);
     const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
     out.push(`  refused: ${n(g.loops, "loop", "loops")}, ${n(g.failures, "repeat failure", "repeat failures")}, ` +
-      `${n(g.rereads, "unchanged re-read", "unchanged re-reads")}; cut ${n(g.trims, "output", "outputs")} (~${tok(g.trimmedChars)} tokens)`);
+      `${n(g.rereads, "unchanged re-read", "unchanged re-reads")}`);
+    if (g.trims) {
+      // a cut the agent went back for saved nothing: it read the same thing again with another call
+      const kept = Math.max(0, g.trimmedChars - g.wentBackChars);
+      out.push(`  cut ${n(g.trims, "big output", "big outputs")}; the agent went back for ${g.wentBack} of them, ` +
+        `so ~${tok(kept)} tokens stayed saved (~${tok(g.trimmedChars)} cut)`);
+      if (g.oldTrims) out.push(`  (${g.oldTrims} of those cuts are from before 0.1.1, which didn't watch for the agent going back: their savings may be lower)`);
+    }
     out.push(`  budget stops: ${g.stopped}, save points kept: ${g.savepoints}`);
   } else {
     out.push("agentbudgie wasn't guarding these sessions: the waste above is what it would have caught (`budgie init`).");
