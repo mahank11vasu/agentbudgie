@@ -21,7 +21,7 @@ function recording(): string {
   for (let i = 0; i < 4; i++) call("Bash", { command: "npm test" }, "Exit code 1\nFAIL", { error: true });
   call("Read", { file_path: "/p/a.ts" }, "1\tconst a = 1;");
   call("Read", { file_path: "/p/a.ts" }, "1\tconst a = 1;");
-  call("Bash", { command: "cat build.log" }, "x", { toolUseResult: { stdout: "line\n".repeat(4000), stderr: "", interrupted: false, isImage: false } });
+  call("Bash", { command: "./build.sh" }, "x", { toolUseResult: { stdout: "line\n".repeat(4000), stderr: "", interrupted: false, isImage: false } });
   return lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
 }
 

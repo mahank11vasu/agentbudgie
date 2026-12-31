@@ -68,3 +68,20 @@ test("report with a window counts only what happened inside it", async () => {
   assert.deepEqual(r.tokens, { input: 20, output: 80, cacheWrite: 0, cacheRead: 2000 });
   assert.match(formatReport(r, "window"), /not shown for a date range/);
 });
+
+test("report: cuts the agent went back for don't count as saved; cuts from before 0.1.1 are flagged", async () => {
+  const { main } = fixture();
+  const dir = join(process.env.AGENTBUDGIE_HOME!, "sessions");
+  mkdirSync(dir, { recursive: true });
+  const caught = (c: Record<string, number>) => ({ reads: {}, noted: [], caught: { loops: 0, failures: 0, rereads: 0, ...c } });
+  writeFileSync(join(dir, "sess-1.json"), JSON.stringify({ id: "sess-1", guards: {
+    main: caught({ trims: 3, trimmedChars: 40_000, wentBack: 1, wentBackChars: 12_000 }),
+    old: caught({ trims: 2, trimmedChars: 8_000 }),   // a guard written before 0.1.1: no wentBack field
+  } }));
+  const text = formatReport(await buildReport(withSubagents(main), DEFAULTS), "test");
+  assert.match(text, /cut 5 big outputs; the agent went back for 1 of them, so ~\S+ tokens stayed saved \(~\S+ cut\)/);
+  assert.match(text, /2 of those cuts are from before 0\.1\.1/);
+  const r = await buildReport(withSubagents(main), DEFAULTS);
+  assert.equal(r.guarded?.trimmedChars, 48_000);
+  assert.equal(r.guarded?.wentBackChars, 12_000);
+});

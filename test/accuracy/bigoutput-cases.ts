@@ -31,10 +31,10 @@ function wellFormed(s: string): boolean {
 
 interface Run { stdout?: unknown; stderr?: unknown; isImage?: boolean }
 
-function cut(r: Run, opts: { cfg?: Config; agentLimit?: number; startEnd?: boolean } = {}): { stepped: boolean; exact?: boolean } {
+function cut(r: Run, opts: { cfg?: Config; agentLimit?: number; startEnd?: boolean; command?: string } = {}): { stepped: boolean; exact?: boolean } {
   let saved: string | undefined;
   const out = { stdout: r.stdout, stderr: r.stderr ?? "", interrupted: false, isImage: r.isImage ?? false } as BashOutput;
-  const t = trimBash(out, opts.cfg ?? DEFAULTS, (full) => { saved = full; return "/saved/out.txt"; }, opts.agentLimit);
+  const t = trimBash(out, opts.cfg ?? DEFAULTS, (full) => { saved = full; return "/saved/out.txt"; }, opts.agentLimit, { command: opts.command });
   if (!t) return { stepped: false };
   const shown = `${t.output.stdout as string}${t.output.stderr as string}`;
   const full = `${typeof r.stdout === "string" ? r.stdout : ""}`;
@@ -122,6 +122,21 @@ export const BIGOUTPUT_CASES: AccCase[] = [
   through("a number instead of text", { stdout: 123456 }),
   through("the cut switched off", { stdout: lines(100_000) }, { cfg: { ...DEFAULTS, bigOutput: { ...DEFAULTS.bigOutput, bashChars: null } } }),
   through("a higher limit set by the user", { stdout: lines(40_000) }, { cfg: { ...DEFAULTS, bigOutput: { ...DEFAULTS.bigOutput, bashChars: 50_000 } } }),
+
+  // ---------- 0.1.1: what the agent asked for on purpose is left whole; command output is still cut
+  through("a line range of a source file (sed -n 120,900p): the agent asked for exactly that", { stdout: lines(20_000) }, { command: "sed -n '120,900p' src/engine.ts" }),
+  through("a file printed with cat", { stdout: lines(20_000) }, { command: "cd ~/app && cat src/routes/orders.ts" }),
+  through("the first lines of a doc (head -400)", { stdout: lines(20_000) }, { command: "head -400 docs/plan.md" }),
+  through("a JSON file through jq", { stdout: lines(20_000) }, { command: "jq '.items' data/export.json" }),
+  through("a file at an older commit (git show REV:path)", { stdout: lines(20_000) }, { command: "git show HEAD~3:src/pay.ts" }),
+  through("an awk range on a file, with && inside the quotes", { stdout: lines(20_000) }, { command: "awk 'NR>=10 && NR<=900' server.py" }),
+  through("a JSON answer from an API (a cut can't be parsed)", { stdout: JSON.stringify(Array.from({ length: 600 }, (_, i) => ({ id: i, name: `row ${i}` }))) }, { command: "curl -s localhost:3000/api/rows" }),
+  inCase("a build log", { stdout: lines(20_000) }, { command: "./build.sh 2>&1" }),
+  inCase("a test run", { stdout: lines(20_000) }, { command: "cd ~/app && npm test" }),
+  inCase("a git diff (diff headers from the middle are kept)", { stdout: lines(20_000) }, { command: "git diff main" }),
+  inCase("a search over many files", { stdout: lines(20_000) }, { command: "grep -rn TODO src" }),
+  inCase("a script in a heredoc is not a file read", { stdout: lines(20_000) }, { command: "python3 - <<'EOF'\nprint('x' * 20000)\nEOF" }),
+  inCase("an API answer that is not valid JSON", { stdout: `{"rows": [${"1, ".repeat(6_000)}` }, { command: "curl -s localhost:3000/api" }),
 
   // ---------- a secret inside an output that is cut: neither the answer nor the saved file may keep it
   { rule: R, name: "a key in the middle of a big output that is cut", expect: "in",

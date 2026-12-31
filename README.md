@@ -6,7 +6,7 @@ agentbudgie stops waste **while it happens** in Claude Code, Codex, Gemini CLI a
 
 ![agentbudgie refusing a test run that failed three times in a row](docs/demo.gif)
 
-**Status:** 0.1.0, the first release. Budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut, save points so a stopped task carries on in a new session, a report of where the tokens went, and the secrets guard. Checked live in Claude Code, Codex and Antigravity CLI; Gemini CLI is checked by tests. See [docs/04-roadmap.md](docs/04-roadmap.md).
+**Status:** 0.1.1. Budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut (never a file the agent asked for, and never twice for what it goes back for), save points so a stopped task carries on in a new session, a report of where the tokens went, and the secrets guard. Checked live in Claude Code, Codex and Antigravity CLI; Gemini CLI is checked by tests. See [docs/04-roadmap.md](docs/04-roadmap.md).
 
 ## Install
 

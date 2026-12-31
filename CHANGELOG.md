@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1 (not released yet)
+
+Big-output cuts that stick. A check of real use found that most cuts were files the agent had
+printed on purpose, and that the agent usually read them again right after, so the cut saved little.
+
+- A file the agent printed on purpose (`cat`, `sed -n`, `head`, `tail`, `jq` on a file,
+  `git show REV:path`, `grep` in one file) and JSON output are never cut.
+- Lines from the cut part that look like errors, failures, warnings or diff headers are kept.
+- If the agent goes back for what was cut, that kind of command isn't cut again in the session.
+- `budgie report` shows how many cuts the agent went back for, and only the savings that stuck.
+- Commands are split on `;`, `&&` and `|` outside quotes only.
+
 ## 0.1.0 (30 Dec 2026)
 
 First release.

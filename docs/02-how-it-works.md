@@ -72,7 +72,13 @@ We use two sources, in this order:
 
 **Re-read stop.** A `Read` of a file whose size and modified time haven't changed since the last full read gets refused once, with "you read this at step 12; it hasn't changed". If the agent asks again right away, it's allowed. Reading a different range of the file is always allowed.
 
-**Big output.** A Bash output over the limit (default 15,000 characters) is cut to the first and last parts, with a line saying how much was cut and where the full output was saved. The agent can read that file in parts if it really needs it. Other tools' big outputs get a note only. Claude Code already saves Bash output over about 30,000 characters to a file and shows a short preview, so agentbudgie leaves those alone: the waste it can still cut is between 15,000 and 30,000.
+**Big output.** A Bash output over the limit (default 15,000 characters) is cut to the first and last parts, with a line saying how much was cut and where the full output was saved. The agent can read that file in parts if it really needs it. Lines from the cut part that look like errors, failures, warnings or diff headers (`diff --git`, `@@`) are kept under that line (up to 40 lines), so a failure in the middle of a long test run isn't lost. Other tools' big outputs get a note only. Claude Code already saves Bash output over about 30,000 characters to a file and shows a short preview, so agentbudgie leaves those alone: the waste it can still cut is between 15,000 and 30,000.
+
+Some output is never cut, because the agent would only fetch it again:
+
+- **A file the agent printed on purpose:** `cat`, `sed -n 120,300p`, `head`, `tail`, `jq` on a file, `git show REV:path`, or `grep` in one named file. It asked for exactly that text. (A search through folders, like `grep -rn`, can still be cut.)
+- **JSON:** a cut can't be parsed.
+- **A kind of command the agent already went back for.** For 4 calls after a cut, agentbudgie watches for the agent reading the saved output, reading a file the command named, or running the same command again narrowed down (`| grep`, `| tail`). If it does, the cut saved nothing, and that kind of command (`npm test`, `git diff`, `./build.sh`) is left whole for the rest of the session. The report counts only the cuts that stuck.
 
 **Report.** `budgie report` shows where a session's tokens went: totals, output by tool, the waste the rules find, the most read files, the biggest outputs, and what agentbudgie did. `--days 7` covers a week, counting only what happened in it. Claude Code's cost estimate is shown for whole sessions only, because it's recorded per run of the program, not per day. It reads the session files on your machine and prints to your terminal; nothing is saved or sent.
 

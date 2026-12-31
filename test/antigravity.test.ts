@@ -54,7 +54,7 @@ test("Antigravity: a repeated failing command is refused once, the reason goes t
 
 test("Antigravity: a big command output is rewritten to its cut version, the full one saved", () => {
   const { proj, transcript } = setup({ budget: { ...NO_LIMITS } });
-  const out = runAntigravityHook({ ...base("a2", proj, transcript), hookEventName: "PostToolUse", toolCall: cmd("cat big.log"),
+  const out = runAntigravityHook({ ...base("a2", proj, transcript), hookEventName: "PostToolUse", toolCall: cmd("./build.sh"),
     result: `Command exited with code 0.\n\nCommand output:\n${"line\n".repeat(6000)}`, error: "" }) as any;
   assert.match(out.overwriteResult, /^\(agentbudgie shortened this output; the command did run\)/);
   assert.match(out.overwriteResult, /agentbudgie cut/);
