@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 (not released yet)
+## 0.1.1 (31 Dec 2026)
 
 Big-output cuts that stick. A check of real use found that most cuts were files the agent had
 printed on purpose, and that the agent usually read them again right after, so the cut saved little.
