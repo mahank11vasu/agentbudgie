@@ -89,7 +89,7 @@ Coding agents read `.env` files, print keys into tool output and sometimes commi
 - Keep the error, failure, warning and diff-header lines from the part that is cut.
 - Watch for the agent going back after a cut, and stop cutting that kind of command for the session.
 - `budgie report` shows how many cuts the agent went back for and the savings that stuck; cuts recorded before 0.1.1 are flagged.
-- **Result:** run over the same 567 cuts, 0.1.1 leaves 523 whole (the agent had gone back for 74% of those). 126 tests; big-output accuracy cases 35 → 48, all right.
+- **Result:** run over the same 567 cuts, 0.1.1 leaves 523 whole (the agent had gone back for 74% of those). 127 tests; big-output accuracy cases 35 → 48, all right.
 - **Not changed, by design:** the loop, repeat-failure and re-read stops refuse once and let a deliberate repeat through. Only budgets and the secrets guard are hard stops.
 
 ## Accuracy
