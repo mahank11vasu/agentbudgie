@@ -1,6 +1,6 @@
 {
   "name": "agentbudgie",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A budgie on your coding agent's shoulder: stops loops, re-reads, huge outputs and runaway sessions before they burn your quota, and shows whether your agent is working differently this week.",
   "type": "module",
   "bin": {

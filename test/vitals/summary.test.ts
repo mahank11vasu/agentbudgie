@@ -91,3 +91,23 @@ test("budgie report ends with the vitals line: how to start, then this week's ne
   const json = budgie(["report", "--days", "7", "--json"]);
   assert.doesNotThrow(() => JSON.parse(json.stdout), "--json stays plain JSON");
 });
+
+test("the report line reads only so much new log data; past that, it says how to catch up", async () => {
+  const root = tmp();
+  const { writeSampleLogs } = await import(pathToFileURL(resolve("scripts", "vitals", "sample-logs.mjs")).href) as { writeSampleLogs(h: string): void };
+  writeSampleLogs(root);
+  const saved = { ...process.env };
+  Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(root, ".claude"), CODEX_HOME: join(root, ".codex"),
+    GEMINI_CLI_HOME: join(root, "gemini"), ANTIGRAVITY_CLI_HOME: join(root, "antigravity"), VITALS_HOME: join(root, "v") });
+  try {
+    const { pendingBytes } = await import("../../src/vitals/scan.js");
+    const { weekLine } = await import("../../src/vitals/summary.js");
+    mkdirSync(join(root, "v", "cache"), { recursive: true });
+    const before = pendingBytes({ home: join(root, "v") });
+    assert.ok(before > 10_000, "every sample log is new");
+    assert.match(weekLine(process.env, Date.now(), 1000), /^vitals: \d+ MB of new session logs since vitals last read them, left out here so this report stays quick\. Run budgie vitals report to catch up\.$/);
+    assert.equal(pendingBytes({ home: join(root, "v") }), before, "the catch-up line read nothing");
+    assert.match(weekLine(process.env, Date.now(), before), /^vitals: worse than your usual this week/, "within the limit it reads and reports");
+    assert.equal(pendingBytes({ home: join(root, "v") }), 0, "and then everything is in the cache");
+  } finally { process.env = saved; }
+});

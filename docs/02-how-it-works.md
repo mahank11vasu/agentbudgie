@@ -151,7 +151,9 @@ Defaults, chosen to stop runaway sessions without getting in the way of normal o
 
 Not covered on any agent: a secret pasted into a prompt (the agent has it before any hook runs); a secret in an ordinary file, in a format agentbudgie doesn't know, and not in a `.env` or the environment; a value moved through a variable or a script and changed before it's printed; a push to a branch with no upstream yet (its commits were checked when they were made).
 
-`budgie doctor` prints all of this for the machine it runs on.
+`budgie doctor` prints all of this for the machine it runs on. It also checks each hook command agentbudgie wrote: the Node it names and agentbudgie's copy must both still exist, or nothing is guarded. When that Node comes from a version manager (nvm, volta, fnm, asdf and others), removing or switching that version breaks the hooks, so doctor and `budgie init` say to run `budgie init` again after that.
+
+A command that shows only the names in a `.env` is let through: `sed` whose commands keep the name and drop everything after `=`, or `awk -F=` printing `$1`. Anything else on a secret file is checked as before.
 
 ## vitals (`budgie vitals`)
 
@@ -163,6 +165,8 @@ The rules above act while a session runs. `budgie vitals` looks back: it reads t
 - **Moving from the stand-alone sessionvitals:** the first real `budgie vitals` command moves `~/.vitals` to `~/.agentbudgie/vitals` if the new folder is empty, and leaves a `MOVED.txt`. It never merges two folders. `VITALS_HOME` overrides the folder.
 
 The signals, the usual range, flags and their accuracy, the card and the canary are in [vitals/02 · How it works](vitals/02-how-it-works.md).
+
+`budgie report` ends with one line from vitals. If more than 512 MB of session logs are still unread (a first run on a long history), the line is left out with a note to run `budgie vitals report`, so the report stays quick.
 
 ## Known limits
 

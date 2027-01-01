@@ -8,7 +8,7 @@ It also looks back: `budgie vitals` reads the session logs already on your machi
 
 ![agentbudgie refusing a test run that failed three times in a row](docs/demo.gif)
 
-**Status:** 0.2.0. Budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut (never a file the agent asked for, and never twice for what it goes back for), save points so a stopped task carries on in a new session, a report of where the tokens went, the secrets guard, and `budgie vitals`. Checked live in Claude Code, Codex and Antigravity CLI; Gemini CLI is checked by tests. See [docs/04-roadmap.md](docs/04-roadmap.md).
+**Status:** 0.2.1. Budgets with heads-ups and a clean stop, loop / repeat-failure / re-read stops, big output cut (never a file the agent asked for, and never twice for what it goes back for), save points so a stopped task carries on in a new session, a report of where the tokens went, the secrets guard, and `budgie vitals`. Checked live in Claude Code, Codex and Antigravity CLI; Gemini CLI is checked by tests. See [docs/04-roadmap.md](docs/04-roadmap.md).
 
 ## Install
 
@@ -58,7 +58,7 @@ DB_PASSWORD=[secret hidden by agentbudgie: DB_PASSWORD]
 PUBLIC_URL=https://example.com
 ```
 
-`node build/src/cli.js doctor` shows what the secrets guard enforces on each agent. `node build/src/cli.js blocks` lists what it refused in the last 7 days and why (values hidden), so a wrong stop is easy to spot. To turn it off, put `"secrets": { "enabled": false }` in `~/.agentbudgie/config.json`. Every bypass tried, and what happens to it, is in [test/secrets-corpus.ts](test/secrets-corpus.ts).
+`node build/src/cli.js doctor` shows what the secrets guard enforces on each agent. `node build/src/cli.js blocks` lists what it refused in the last 7 days and why (values hidden), so a wrong stop is easy to spot; long commands are shortened there, and `--full` shows them whole. To turn it off, put `"secrets": { "enabled": false }` in `~/.agentbudgie/config.json`. Every bypass tried, and what happens to it, is in [test/secrets-corpus.ts](test/secrets-corpus.ts).
 
 ## Is it working differently this week? (`budgie vitals`)
 

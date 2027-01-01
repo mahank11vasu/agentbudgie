@@ -100,9 +100,19 @@ Coding agents read `.env` files, print keys into tool output and sometimes commi
 - **Step 3 ✅** a vitals line at the end of `budgie report`, vitals in `budgie doctor`, the docs and the demo GIF.
 - **Step 4 ✅** on real logs, `budgie vitals` gave byte-for-byte the same output as the stand-alone tool (9 commands, plus a cold 7-day read); hook median 35.1 ms before and after; a clean install from the package; a live run in Claude Code; the canary with agentbudgie guarding it (a budget stop is recorded as a failed run). Released 1 Jan 2027.
 
+## 0.2.1: five fixes
+
+- **Why:** a check of edge cases after 0.2.0 on real use (notes kept privately) found five things worth fixing now.
+- The secrets guard let no `.env` pipeline through, even one that shows names only (a real wrong stop): `sed` whose every command keeps the name and drops the value, and `awk -F=` that prints `$1`, are now allowed.
+- `budgie report` counted 235 cuts from before 0.1.1 as saved; they are now listed apart and not counted.
+- The hooks name the Node that ran `budgie init`; with nvm, removing that version breaks them without a word. `budgie doctor` now checks each hook command, and `budgie init` warns.
+- The vitals line in `budgie report` could read gigabytes of logs on a first run; over 512 MB unread it is left out with a note.
+- `budgie blocks` cut refused commands at 160 characters; it keeps 2,000 now, with `--full`.
+- **Result:** 189 tests; refuse-commands accuracy 171 cases, 5 wrong stops (0.2.0's rule: 9 on the same cases).
+
 ## Accuracy
 
-How often each rule steps in when it should, and lets a call through when it should. `npm run accuracy` prints the table from [test/accuracy/](../test/accuracy/): 556 hand-labelled cases, each marked "should step in" or "should let through" (secrets in output, `.env` values, commands, file tools, commits, loops, repeat failures, re-reads, big output). A wrong stop is a false positive, a miss is a false negative; precision is stops that were right out of all stops, recall is stops made out of stops that were due. The tests fail if a case marked as a known gap starts passing, so the gap list can't go stale.
+How often each rule steps in when it should, and lets a call through when it should. `npm run accuracy` prints the table from [test/accuracy/](../test/accuracy/): 579 hand-labelled cases, each marked "should step in" or "should let through" (secrets in output, `.env` values, commands, file tools, commits, loops, repeat failures, re-reads, big output). A wrong stop is a false positive, a miss is a false negative; precision is stops that were right out of all stops, recall is stops made out of stops that were due. The tests fail if a case marked as a known gap starts passing, so the gap list can't go stale.
 
 | Rule | Cases | Before: wrong stops / misses | After: wrong stops / misses | Precision, recall (after) |
 |---|---|---|---|---|
@@ -117,7 +127,7 @@ How often each rule steps in when it should, and lets a call through when it sho
 | Big output | 35 | 0 / 1 | 0 / 0 | 100%, 100% |
 | **All** | **556** | **28 / 49** (479 right) | **7 / 34** (515 right) | |
 
-"Before" is the rules as of the secrets guard (Step 7), run against the same final cases. The cases are not a sample of real use, so the numbers say where the rules are weak, not how often they fail in practice. Fixed because the cases showed them:
+"Before" and "After" are the rules as of the secrets guard (Step 7), run against the cases of that time. Since then 0.1.1 added 13 big-output cases (48, all right) and 0.2.1 added 10 command cases (171: 5 wrong stops, 16 misses; 0.2.0's rule had 9 wrong stops on them); all rules now: 579 cases, 538 right. The cases are not a sample of real use, so the numbers say where the rules are weak, not how often they fail in practice. Fixed because the cases showed them:
 
 - A password in a URL with no user name and the `SECRET_KEY`/`SECRET_KEY_BASE` names are now caught; pagination cursors (`continuation_token`) and placeholder keys such as `ghp_xxxx…` are no longer hidden.
 - In a `.env` file, a value under a name that clearly says secret (`…PASSWORD`, `…PASSPHRASE`, `…SECRET`, `…TOKEN`, `…API_KEY`) is hidden unless it is an obvious placeholder, so a passphrase of plain words is hidden too; a quoted value with a trailing comment is read; a plain link with no password is not taken for a key.

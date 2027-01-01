@@ -136,6 +136,29 @@ export function scanAgent(reader: Reader, opts: ScanOptions = {}): { records: Se
   return { records, stats };
 }
 
+/**
+ * How many bytes a scan would read now: the new part of each log in the window that the cache
+ * hasn't read yet (all of it for a log it doesn't know). Only looks at file sizes, reads nothing.
+ */
+export function pendingBytes(opts: ScanOptions & { agents?: Agent[] } = {}): number {
+  let total = 0;
+  for (const reader of READERS) {
+    if (opts.agents && !opts.agents.includes(reader.agent)) continue;
+    const cache = opts.useCache === false ? { v: reader.version, files: {} as Record<string, CacheEntry> }
+      : loadCache(cachePath(opts.home ?? vitalsHome(), reader.agent), reader.version);
+    for (const f of reader.find(opts.root ?? reader.root())) {
+      let st;
+      try { st = statSync(f.file); } catch { continue; }
+      if (opts.sinceMs !== undefined && st.mtimeMs < opts.sinceMs) continue;
+      const e = cache.files[f.file];
+      if (e && e.size === st.size && e.mtimeMs === st.mtimeMs && e.offset > 0) continue;
+      const known = e && e.state?.v === reader.version && st.size >= e.offset && !reader.wholeFile?.(f.file);
+      total += known ? st.size - e.offset : st.size;
+    }
+  }
+  return total;
+}
+
 /** Every agent's sessions (or the ones named). */
 export function scan(opts: ScanOptions & { agents?: Agent[] } = {}): { records: SessionRecord[]; stats: ScanStats; byAgent: Partial<Record<Agent, ScanStats>> } {
   const t0 = Date.now();
