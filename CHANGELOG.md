@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (not released yet)
+## 0.2.0 (1 Jan 2027)
 
 vitals joins agentbudgie. `budgie vitals` reads the session logs your agents already keep and says,
 with numbers, whether the agent has been working differently this week, and what changed with it.
