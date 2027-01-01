@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1 (not released yet)
+
+Five fixes from a check of edge cases after 0.2.0.
+
+- The secrets guard lets through a `.env` pipeline that only shows names, such as
+  `sed 's/=.*//' .env` or `awk -F= '{print $1}' .env`. Anything that could still print a value is refused as before.
+- `budgie report` no longer counts cuts from before 0.1.1 as saved: they are listed apart,
+  since that version didn't notice when the agent went back for what was cut.
+- `budgie doctor` checks that each hook command's Node and agentbudgie copy still exist, and says so
+  when Node comes from a version manager such as nvm (removing that version breaks the hooks;
+  `budgie init` again fixes it). `budgie init` says the same.
+- The vitals line in `budgie report` is left out, with a note, when more than 512 MB of session logs
+  are still unread, so the report stays quick.
+- `budgie blocks` keeps refused commands up to 2,000 characters (was 160) and `--full` shows them whole.
+
 ## 0.2.0 (1 Jan 2027)
 
 vitals joins agentbudgie. `budgie vitals` reads the session logs your agents already keep and says,

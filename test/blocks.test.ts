@@ -54,3 +54,26 @@ test("the log keeps only the latest refusals of a session", () => {
   // nothing from before the asked-for time
   assert.equal(blockLog(Date.now() + 1000).length, 0);
 });
+
+test("a long refused command is kept whole, values hidden, so a wrong stop can be judged (budgie blocks --full)", async () => {
+  const { dir, transcript } = setup();
+  const value = "Kp3vX9qLm2Rt8wZa5nBd";
+  writeFileSync(join(dir, SECRET_FILE), `API_TOKEN=${value}\n`);
+  const long = `grep -E '^API_(TOKEN|URL)' ${SECRET_FILE} | sed -E 's/./&&/g' ; ${"echo step; ".repeat(30)}# ${value} end-marker`;
+  const base = { session_id: "b3", transcript_path: transcript, cwd: dir, hook_event_name: "PreToolUse", tool_name: "Bash" };
+  runHook({ ...base, tool_input: { command: long } });
+  const e = loadState("b3")!.secrets!.log![0];
+  assert.ok(e.what.length > 300, "more than the old 160 characters");
+  assert.match(e.what, /end-marker$/, "the end of the command is kept");
+  assert.ok(!e.what.includes(value), "values still hidden");
+
+  const { spawnSync } = await import("node:child_process");
+  const blocks = (extra: string[]) => spawnSync(process.execPath, [join("build", "src", "cli.js"), "blocks", ...extra],
+    { env: { ...process.env }, encoding: "utf8" }).stdout;
+  const short = blocks([]);
+  assert.doesNotMatch(short, /end-marker/);
+  assert.match(short, /budgie blocks --full shows them whole/);
+  const full = blocks(["--full"]);
+  assert.match(full, /end-marker/);
+  assert.doesNotMatch(full, /shows them whole/);
+});

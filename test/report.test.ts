@@ -69,7 +69,7 @@ test("report with a window counts only what happened inside it", async () => {
   assert.match(formatReport(r, "window"), /not shown for a date range/);
 });
 
-test("report: cuts the agent went back for don't count as saved; cuts from before 0.1.1 are flagged", async () => {
+test("report: cuts the agent went back for don't count as saved; cuts from before 0.1.1 never do", async () => {
   const { main } = fixture();
   const dir = join(process.env.AGENTBUDGIE_HOME!, "sessions");
   mkdirSync(dir, { recursive: true });
@@ -79,8 +79,18 @@ test("report: cuts the agent went back for don't count as saved; cuts from befor
     old: caught({ trims: 2, trimmedChars: 8_000 }),   // a guard written before 0.1.1: no wentBack field
   } }));
   const text = formatReport(await buildReport(withSubagents(main), DEFAULTS), "test");
-  assert.match(text, /cut 5 big outputs; the agent went back for 1 of them, so ~\S+ tokens stayed saved \(~\S+ cut\)/);
-  assert.match(text, /2 of those cuts are from before 0\.1\.1/);
+  // only the 3 cuts made since 0.1.1 count: 40k characters cut, 12k of them read again, so 28k stayed saved
+  assert.match(text, /cut 3 big outputs; the agent went back for 1 of them, so ~7k tokens stayed saved \(~10k cut\)/);
+  assert.match(text, /and 2 cuts from before 0\.1\.1 \(~2k tokens\): not counted as saved/);
+  // a report with only old cuts claims no savings at all
+  writeFileSync(join(dir, "sess-1.json"), JSON.stringify({ id: "sess-1", guards: { old: caught({ trims: 2, trimmedChars: 8_000 }) } }));
+  const oldOnly = formatReport(await buildReport(withSubagents(main), DEFAULTS), "test");
+  assert.doesNotMatch(oldOnly, /stayed saved/);
+  assert.match(oldOnly, /  2 cuts from before 0\.1\.1/);
+  writeFileSync(join(dir, "sess-1.json"), JSON.stringify({ id: "sess-1", guards: {
+    main: caught({ trims: 3, trimmedChars: 40_000, wentBack: 1, wentBackChars: 12_000 }),
+    old: caught({ trims: 2, trimmedChars: 8_000 }),
+  } }));
   const r = await buildReport(withSubagents(main), DEFAULTS);
   assert.equal(r.guarded?.trimmedChars, 48_000);
   assert.equal(r.guarded?.wentBackChars, 12_000);

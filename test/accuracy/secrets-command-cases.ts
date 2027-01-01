@@ -189,6 +189,16 @@ export const SECRET_COMMAND_CASES: AccCase[] = [
   secretRead("a file copied and read", "cp .env /tmp/x; cat /tmp/x", (v) => `API_KEY=${v}\n`),
   secretRead("rev of the file", "rev .env", (v) => `API_KEY=${v}\n`.split("").reverse().join("")),
 
+  // ================= value-free reads of a .env (0.2.1: a real wrong stop on 31 Dec 2026)
+  allow("a digits rewrite, then every value dropped", "grep -E '^OWNER_(PHONE|OTP)' .env | sed -E 's/[0-9]/9/g; s/=.*/=<value hidden>/'"),
+  allow("two -e scripts, one drops every value", "grep OWNER .env | sed -e 's/[0-9]/9/g' -e 's/=.*/=<v>/'"),
+  allow("awk printing names only", "awk -F= '{print $1}' .env"),
+  allow("awk printing names and lengths", "grep OWNER .env | awk -F= '{print $1, length($2)}'"),
+  refuse("a rewrite that removes the = before the mask", "sed -E 's/=/X/; s/=.*/=x/' .env"),
+  refuse("a rewrite that moves the value before the =", "sed -E 's/^([^=]*)=(.*)/\\2=\\1/; s/=.*/=x/' .env"),
+  refuse("awk printing part of a value", "awk -F= '{print substr($2,1,4)}' .env"),
+  refuse("awk without -F=", "awk '{print $1}' .env"),
+
   // ================= environment dumps and secret variables
   refuse("env sorted", "env | sort"),
   refuse("printenv through grep", "printenv | grep -i token"),

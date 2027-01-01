@@ -180,6 +180,36 @@ export function commandFor(sub: "hook" | "statusline", agent: AgentName = "claud
   return `${quote(process.execPath)} ${quote(join(appDir(), "build", "src", "cli.js"))} ${sub}${which} --${MARK}`;
 }
 
+/** Folders of Node version managers: a Node there can be removed or switched, which would stop the hooks. */
+const MANAGED_NODE = /[\\/](?:\.nvm[\\/]versions|\.volta[\\/]tools|\.fnm[\\/]node-versions|fnm[\\/]node-versions|\.asdf[\\/]installs|\.nodenv[\\/]versions|\.local[\\/]share[\\/]mise[\\/]installs|n[\\/]versions|nvm)[\\/]/i;
+
+/** The version manager a Node path belongs to, if any ("nvm", "volta", ...). */
+export function nodeManager(path: string): string | undefined {
+  const m = MANAGED_NODE.exec(path);
+  if (!m) return undefined;
+  const s = m[0].toLowerCase();
+  return s.includes("volta") ? "volta" : s.includes("fnm") ? "fnm" : s.includes("asdf") ? "asdf" : s.includes("nodenv") ? "nodenv"
+    : s.includes("mise") ? "mise" : s.includes("nvm") ? "nvm" : "n";
+}
+
+/** The programs our hook commands run, from one settings file: the Node binary and agentbudgie's cli.js. */
+export function hookPrograms(path: string): Array<{ node: string; cli: string }> {
+  const out = new Map<string, { node: string; cli: string }>();
+  let s: unknown;
+  try { s = JSON.parse(readFileSync(path, "utf8")); } catch { return []; }
+  const unq = (q: string) => q.replace(/\\(.)/g, "$1");
+  const walk = (v: unknown): void => {
+    if (typeof v === "string") {
+      if (!isOurs(v)) return;
+      const m = /^"((?:[^"\\]|\\.)*)"\s+"((?:[^"\\]|\\.)*)"/.exec(v);
+      if (m) out.set(`${m[1]}\0${m[2]}`, { node: unq(m[1]), cli: unq(m[2]) });
+    } else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(s);
+  return [...out.values()];
+}
+
 function isOurs(command: string | undefined): boolean {
   return !!command && command.includes(`--${MARK}`);
 }

@@ -105,7 +105,10 @@ export function handle(session: Session, ev: Event, now = Date.now(), cfgIn?: Co
   return out;
 }
 
-/** A short, safe description of a refused call: the command or file, secret values hidden, home as ~. */
+/** How much of a refused command is kept: enough to judge whether the refusal was right (budgie blocks --full). */
+export const BLOCKED_WHAT_MAX = 2000;
+
+/** A safe description of a refused call: the command or file, secret values hidden, home as ~. */
 function blockedWhat(input: unknown, clean: (t: string | undefined) => string | undefined): string {
   try { return describe(input, clean); } catch { return "(the call couldn't be read)"; }
 }
@@ -115,7 +118,7 @@ function describe(input: unknown, clean: (t: string | undefined) => string | und
   const raw = typeof i.command === "string" ? i.command
     : [i.file_path, i.notebook_path, i.path, i.glob].find((x): x is string => typeof x === "string") ?? "";
   const text = (clean(raw) ?? "").split(homedir()).join("~").replace(/\s+/g, " ").trim();
-  return text.length > 160 ? `${text.slice(0, 159)}…` : text;
+  return text.length > BLOCKED_WHAT_MAX ? `${text.slice(0, BLOCKED_WHAT_MAX - 1)}…` : text;
 }
 
 function firstSentence(reason: string): string {

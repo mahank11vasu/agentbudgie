@@ -486,18 +486,77 @@ function dropsValue(sc: string): boolean {
   return true;
 }
 
-/** A sed that leaves no value at all: every script drops the value on any NAME=value line (nothing
- * but "start of line" or "any name" before the =, as in s/=.*\/=<set>/ or s/^([^=]*=).*\/\1***\/). Lines
- * without an = (comments, blanks) hold no value. */
+/** One sed s command that drops the value on any NAME=value line (nothing but "start of line" or
+ * "any name" before the =, as in s/=.*\/=<set>/ or s/^([^=]*=).*\/\1***\/). */
+function masksAll(sc: string): boolean {
+  if (!dropsValue(sc)) return false;
+  const pat = /^s(.)(.*?)\1/.exec(sc)![2];
+  const before = pat.slice(0, pat.indexOf("=")).replace(/\\?\(|\^/g, "");
+  return before === "" || /^(?:\[\^=\][*+]|\[[A-Za-z0-9_-]+\][*+]|\.\*)$/.test(before);
+}
+
+/** A sed script split into its commands (s/a/b/g; s/c/d/ or one per line). Undefined if any command is
+ * not a plain s/// with print-nothing flags (p, w and e would print, write or run what they match). */
+function sedCommands(script: string): string[] | undefined {
+  const out: string[] = [];
+  let i = 0;
+  while (i < script.length) {
+    while (i < script.length && /[\s;]/.test(script[i])) i++;
+    if (i >= script.length) break;
+    if (script[i] !== "s" || i + 1 >= script.length) return undefined;
+    const d = script[i + 1];
+    if (/[\s\\\n]/.test(d)) return undefined;
+    let j = i + 2, parts = 0;
+    while (j < script.length && parts < 2) {
+      if (script[j] === "\\") j += 2;
+      else { if (script[j] === d) parts++; j++; }
+    }
+    if (parts < 2) return undefined;
+    while (j < script.length && /[gIi0-9]/.test(script[j])) j++;
+    if (j < script.length && !/[\s;]/.test(script[j])) return undefined;
+    out.push(script.slice(i, j));
+    i = j;
+  }
+  return out.length ? out : undefined;
+}
+
+/** An s command that can't touch an =: its pattern is plain letters, digits or a class of them (s/[0-9]/9/g),
+ * and it puts nothing it matched back. Run before the mask, it can't move a value out of its reach. */
+function keepsEquals(sc: string): boolean {
+  const m = /^s(.)(.*?)\1(.*?)\1[gIi0-9]*$/.exec(sc);
+  if (!m) return false;
+  return /^(?:\[[A-Za-z0-9_-]+\]|[A-Za-z0-9_]+)[*+]?$/.test(m[2]) && !/\\\d|(?<!\\)&/.test(m[3]);
+}
+
+/** An awk program that prints no value from NAME=value lines: -F= and a print of only $1, lengths,
+ * counts and quoted text ({print $1}, {print $1, length($2)}), maybe after a /pattern/. */
+function awkNamesOnly(args: string[]): boolean {
+  const i = args.findIndex((a) => a === "-F" || a.startsWith("-F"));
+  const fs = i < 0 ? undefined : args[i] === "-F" ? args[i + 1] : args[i].slice(2);
+  if (fs !== "=") return false;
+  const rest = args.filter((_, k) => k !== i && !(args[i] === "-F" && k === i + 1));
+  if (rest.some((a) => a.startsWith("-"))) return false;   // -v, -f and the like: not a plain program
+  const prog = rest[0];
+  if (prog === undefined) return false;
+  const item = String.raw`(?:\$1|length(?:\(\$\d+\))?|NF|NR|"[^"\\]*")`;
+  return new RegExp(String.raw`^\s*(?:/(?:[^/\\]|\\.)*/\s*)?\{\s*print\s+${item}(?:\s*,\s*${item})*\s*;?\s*\}\s*$`).test(prog);
+}
+
+/** A command that leaves no value at all on NAME=value lines: a sed whose s commands include a mask
+ * (commands before it can't touch the =), or an awk that prints only names. Lines without an =
+ * (comments, blanks) hold no value; what is printed is still checked for keys afterwards. */
 function masksValues(cmd: string, args: string[]): boolean {
+  if (cmd === "awk" || cmd === "gawk" || cmd === "mawk") return awkNamesOnly(args);
   if (cmd !== "sed" && cmd !== "gsed") return false;
-  const scripts = sedScripts(args);
-  return scripts.length > 0 && scripts.every((sc) => {
-    if (!dropsValue(sc)) return false;
-    const pat = /^s(.)(.*?)\1/.exec(sc)![2];
-    const before = pat.slice(0, pat.indexOf("=")).replace(/\\?\(|\^/g, "");
-    return before === "" || /^(?:\[\^=\][*+]|\[[A-Za-z0-9_-]+\][*+]|\.\*)$/.test(before);
-  });
+  if (args.some((a) => a === "-n" || /^-[a-zA-Z]*n/.test(a) || a === "-f" || /^(?:-i|--in-place)/.test(a))) return false;
+  const cmds: string[] = [];
+  for (const sc of sedScripts(args)) {
+    const c = sedCommands(sc);
+    if (!c) return false;
+    cmds.push(...c);
+  }
+  const first = cmds.findIndex(masksAll);
+  return first >= 0 && cmds.slice(0, first).every(keepsEquals);
 }
 
 /** The name a copy gets: into a folder (cp .env.local . / cp .env dir/ / cp -t dir .env), it keeps its own. */
@@ -552,8 +611,10 @@ function fileReadBy(cmd: string, args: string[], inputs: string[], cfg: Config["
     return f ? `agentbudgie: sending ${f} over the network is blocked: it holds secrets. Ask the user to do it.` : undefined;
   }
   // a .env read by a command that prints it unchanged: let it run and hide its values in the output
-  const hideable = (w: string) => hide && (masked ? /^(?:e|f)?grep$|^rg$|^cat$/.test(cmd) :
-    cfg.envFiles === "hide" && !/[$`]/.test(w) && verbatim(cmd, args)) && envLike(w, cfg);
+  // ... or by a command that drops every value itself (sed -E 's/[0-9]/9/g; s/=.*/=x/' .env, awk -F= '{print $1}' .env)
+  const selfMasked = masksValues(cmd, args);
+  const hideable = (w: string) => (selfMasked && envLike(w, cfg)) || (hide && (masked ? /^(?:e|f)?grep$|^rg$|^cat$/.test(cmd) :
+    cfg.envFiles === "hide" && !/[$`]/.test(w) && verbatim(cmd, args)) && envLike(w, cfg));
   const f = !LOADERS.has(cmd) && !INTERPRETERS.test(cmd) ? inputs.find((a) => namesSecret(a, cfg)) : undefined;
   if (f && !hideable(f)) return cfg.envFiles === "hide" && envLike(f, cfg) ? changedMsg(f) : fileMsg(f);
   if (!READERS.has(cmd)) return undefined;

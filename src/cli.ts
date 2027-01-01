@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseAmount } from "./amount.js";
 import { loadConfig } from "./config.js";
 import { hookMain, statusLineMain } from "./hook.js";
-import { AGENTS, MARK, applyInit, applyUninstall, planInit, planUninstall, type AgentName, type Plan } from "./install.js";
+import { AGENTS, MARK, applyInit, applyUninstall, nodeManager, planInit, planUninstall, type AgentName, type Plan } from "./install.js";
 import { exampleExtend, fmt, measures, over } from "./rules/budget.js";
 import { blockLog, latestSessionId, loadState, safeId, updateState, type Extra } from "./state.js";
 import { readNewUsage, usageFor } from "./usage.js";
@@ -32,7 +32,7 @@ const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
         where the tokens went and how much was waste: the latest session, or the last N days
   budgie replay [FILES...] [--days N] [--examples N] [--only loop|failure|reread] [--json]
         play recorded Claude Code sessions through the loop, re-read and big output rules
-  budgie blocks [--days N] [--json]
+  budgie blocks [--days N] [--full] [--json]
         what the secrets guard refused, and why (last 7 days by default), to check none were wrong stops
   budgie doctor
         what's installed, what's on, and what the secrets guard can enforce on each agent
@@ -108,6 +108,9 @@ async function init(args: string[]): Promise<void> {
   applyInit(plan, version());
   if (agent === "codex") console.log("\nCodex runs a new hook only after you trust it: start Codex, type /hooks and trust agentbudgie's hooks.");
   console.log(`\nDone. New ${{ claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", antigravity: "Antigravity CLI" }[agent]} sessions are guarded. Limits: \`budgie status\`; change them in ~/.agentbudgie/config.json.`);
+  const mgr = nodeManager(process.execPath);
+  if (mgr) console.log(`\nNote: the hooks run with this Node from ${mgr} (${process.execPath}). If you remove or switch that version, ` +
+    "the hooks stop and nothing is guarded: run budgie init again afterwards. `budgie doctor` checks it.");
 }
 
 async function uninstall(args: string[]): Promise<void> {
@@ -309,10 +312,15 @@ function blocks(args: string[]): void {
   const span = `the last ${days} day${days === 1 ? "" : "s"}`;
   if (!list.length) { console.log(`The secrets guard refused nothing in ${span}.`); return; }
   console.log(`The secrets guard refused ${list.length} call${list.length === 1 ? "" : "s"} in ${span} (secret values hidden):\n`);
+  const full = flag(args, "full");
+  let cut = false;
   for (const e of list) {
     const when = new Date(e.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-    console.log(`  ${when}  ${e.tool}: ${e.what}\n      why: ${e.why}`);
+    const what = full || e.what.length <= 160 ? e.what : `${e.what.slice(0, 159)}…`;
+    cut ||= what !== e.what;
+    console.log(`  ${when}  ${e.tool}: ${what}\n      why: ${e.why}`);
   }
+  if (cut) console.log("\nSome commands are shortened here: budgie blocks --full shows them whole.");
   console.log("\nA refusal that should have run is a wrong stop: allow the file in secrets.allowFiles, or report it.");
 }
 

@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { localDay } from "./record.js";
 import { dayShift, reportData, unitsOf, type Change, type ReportData, type SignalResult } from "./report.js";
-import { scan, vitalsHome } from "./scan.js";
+import { pendingBytes, scan, vitalsHome } from "./scan.js";
 import { SIGNAL_NAMES } from "./signals.js";
 
 const MORE = "See budgie vitals report.";
@@ -39,12 +39,25 @@ export function summaryLine(d: ReportData): string {
   return `vitals: worse than your usual this week: ${shown.join("; ")}${rest}.${change ? ` At the same time: ${changed(change)}.` : ""} ${MORE}`;
 }
 
-/** This week's line, from vitals' cache; a how-to-start line when vitals has never run. */
-export function weekLine(env: NodeJS.ProcessEnv = process.env, now = Date.now()): string {
+/** The most new log data the report line reads on its own (about a second's reading); past it, the line
+ * says how to catch up instead, so `budgie report` stays quick after vitals hasn't run for a while. */
+export const REPORT_LINE_MAX_BYTES = 512 * 1024 * 1024;
+
+const mb = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`);
+
+/** This week's line, from vitals' cache; a how-to-start line when vitals has never run, and a catch-up
+ * line when there's more new log data than the line should read. */
+export function weekLine(env: NodeJS.ProcessEnv = process.env, now = Date.now(), maxBytes = REPORT_LINE_MAX_BYTES): string {
   const home = vitalsHome(env);
   if (!existsSync(join(home, "cache"))) return "vitals: run budgie vitals report to see whether your agent is working differently this week.";
   const until = dayShift(localDay(now), 1);
   const from = dayShift(until, -(7 + 28));
-  const { records } = scan({ home, sinceMs: new Date(`${from}T00:00:00`).getTime() });
+  const sinceMs = new Date(`${from}T00:00:00`).getTime();
+  const pending = pendingBytes({ home, sinceMs });
+  if (pending > maxBytes) {
+    return `vitals: ${mb(pending)} of new session logs since vitals last read them, left out here so this report stays quick. ` +
+      "Run budgie vitals report to catch up.";
+  }
+  const { records } = scan({ home, sinceMs });
   return summaryLine(reportData(unitsOf(records), 7, 28, until));
 }

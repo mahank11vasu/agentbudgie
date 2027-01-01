@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { home, loadConfig } from "./config.js";
-import { AGENTS, settingsPath, type AgentName } from "./install.js";
+import { AGENTS, hookPrograms, nodeManager, settingsPath, type AgentName } from "./install.js";
 import { checkCall, checkCommand, hideInText } from "./rules/secrets.js";
 
 const LABEL: Record<AgentName, string> = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", antigravity: "Antigravity CLI" };
@@ -74,6 +74,27 @@ export function vitalsLines(env: NodeJS.ProcessEnv = process.env, old = join(hom
   return lines;
 }
 
+/**
+ * The hook commands' programs, checked: a Node that was removed (nvm uninstall, a Node upgrade with
+ * cleanup) or a missing app copy would make every hook fail, and the agent would run unguarded.
+ */
+export function hookLines(cwd: string, exists: (p: string) => boolean = existsSync): string[] {
+  const lines: string[] = [];
+  for (const a of AGENTS) {
+    for (const [label, project] of [["user settings", undefined], ["this project", cwd]] as const) {
+      let path: string;
+      try { path = settingsPath(project, a); } catch { continue; }
+      for (const p of hookPrograms(path)) {
+        const bad = [!exists(p.node) && `Node is gone (${p.node})`, !exists(p.cli) && `agentbudgie's copy is gone (${p.cli})`].filter(Boolean);
+        const mgr = nodeManager(p.node);
+        lines.push(`  ${LABEL[a]}, ${label}: ${bad.length ? `BROKEN: ${bad.join("; ")}. The hooks can't run, so nothing is guarded: run budgie init again` :
+          `ok${mgr ? ` (Node from ${mgr}: after removing or switching that version, run budgie init again)` : ""}`}`);
+      }
+    }
+  }
+  return lines.length ? ["Hook commands", ...lines] : [];
+}
+
 export function doctorText(cwd: string): string {
   const cfg = loadConfig(cwd);
   const s = cfg.secrets;
@@ -84,6 +105,7 @@ export function doctorText(cwd: string): string {
     "Installed",
     ...AGENTS.map((a) => `  ${LABEL[a].padEnd(17)}${installed(a, cwd)}`),
     "",
+    ...((l) => (l.length ? [...l, ""] : []))(hookLines(cwd)),
     `Config: ${join(home(), "config.json")}${existsSync(join(cwd, ".agentbudgie.json")) ? `, and ${join(cwd, ".agentbudgie.json")}` : ""}`,
     `  budgets, loops, re-reads, big output: ${cfg.enabled ? "on" : "off"}`,
     `  secrets guard: ${s.enabled && cfg.enabled ? "on" : "off"}`,
