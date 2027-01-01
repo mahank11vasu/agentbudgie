@@ -1,9 +1,9 @@
 // Find the session files, read what's new in each and keep the result in a cache, so the first run
 // reads the whole history once and later runs only read the lines added since.
 //
-// One cache per agent (~/.vitals/cache/<agent>.json) holds, per file: its size, modified time, how far
+// One cache per agent (~/.agentbudgie/vitals/cache/<agent>.json) holds, per file: its size, modified time, how far
 // it was read, and the reader's counts so far. Counts and fingerprints only: no prompts, replies or code.
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { record, type SessionState } from "./builder.js";
@@ -21,7 +21,7 @@ export const CANARY_PREFIX = "vitals-canary-";
 
 export interface ScanOptions {
   root?: string;        // where the logs are; the agent's own folder by default (one reader only)
-  home?: string;        // where Vitals keeps its cache; ~/.vitals by default (or VITALS_HOME)
+  home?: string;        // where vitals keeps its cache; ~/.agentbudgie/vitals by default (or VITALS_HOME)
   sinceMs?: number;     // only files written to since then
   useCache?: boolean;   // default true
 }
@@ -31,8 +31,37 @@ export interface ScanStats { files: number; bytes: number; fromCache: number; re
 interface CacheEntry { size: number; mtimeMs: number; offset: number; state: SessionState }
 interface CacheFile { v: number; files: Record<string, CacheEntry> }
 
+/** Where vitals keeps its cache and canary tasks: inside agentbudgie's folder, so AGENTBUDGIE_HOME moves it too. */
 export function vitalsHome(env: NodeJS.ProcessEnv = process.env): string {
-  return env.VITALS_HOME || join(homedir(), ".vitals");
+  return env.VITALS_HOME || join(env.AGENTBUDGIE_HOME || join(homedir(), ".agentbudgie"), "vitals");
+}
+
+/** Left in ~/.vitals after its data moved, so the move happens once and the folder explains itself. */
+export const MOVED_NOTE = "MOVED.txt";
+
+/**
+ * Before agentbudgie 0.2.0, vitals was its own tool and kept its data in ~/.vitals. Move that data
+ * once, the first time `budgie vitals` runs. Returns a line for the user, or "" when there was
+ * nothing to do. Never merges two folders: if both have data, nothing moves and the line says so.
+ */
+export function moveOldHome(env: NodeJS.ProcessEnv = process.env, old = join(homedir(), ".vitals"), now = new Date()): string {
+  if (env.VITALS_HOME) return "";
+  if (!existsSync(old) || existsSync(join(old, MOVED_NOTE))) return "";
+  const home = vitalsHome(env);
+  if (existsSync(home) && readdirSync(home).length) {
+    return `${old} is still there, but vitals now keeps its data in ${home}, so nothing was moved. ` +
+      `If you had canary tasks there, copy its canary folder across; then delete ${old}.`;
+  }
+  mkdirSync(dirname(home), { recursive: true });
+  rmSync(home, { recursive: true, force: true });       // only ever an empty folder here
+  try { renameSync(old, home); } catch {                 // another disk: copy, then remove
+    cpSync(old, home, { recursive: true });
+    rmSync(old, { recursive: true, force: true });
+  }
+  mkdirSync(old, { recursive: true });
+  writeFileSync(join(old, MOVED_NOTE), `vitals is part of agentbudgie now (budgie vitals). Its data moved to ${home} ` +
+    `on ${now.toISOString().slice(0, 10)}.\nThis folder can be deleted.\n`);
+  return `Moved vitals' data from ${old} to ${home}.`;
 }
 
 export function cachePath(home: string, agent: Agent = "claude-code"): string {

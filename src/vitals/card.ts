@@ -69,7 +69,7 @@ function groupOf(g: Group, side: Unit[]): CardGroup {
 
 const groupKey = (agent: Agent, model: string) => `${AGENT_LABELS[agent]} ${model}`;
 
-/** The card for `vitals report`: `units` are the ones the report was made from. */
+/** The card for `budgie vitals report`: `units` are the ones the report was made from. */
 export function reportCard(d: ReportData, units: Unit[], tool: string): Card {
   const inWindow = units.filter((u) => u.day >= d.window[0] && u.day <= d.window[1]);
   const groups = d.groups.filter((g) => g.results).concat(d.groups.filter((g) => !g.results)).slice(0, MAX_GROUPS)
@@ -78,7 +78,7 @@ export function reportCard(d: ReportData, units: Unit[], tool: string): Card {
            sides: ["this week", "usual"], groups, tool };
 }
 
-/** The card for `vitals compare`. */
+/** The card for `budgie vitals compare`. */
 export function compareCard(d: CompareData, units: Unit[], tool: string): Card {
   const a = safe(d.a), b = safe(d.b);
   const side = units.filter((u) => u.day >= d.from && (d.field === "agent" ? u.agent : u[d.field]) === d.a);
