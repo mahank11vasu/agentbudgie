@@ -32,7 +32,7 @@ export interface Run extends Partial<Fingerprint> {
 /**
  * The command that runs each agent on one prompt, without asking anything. {prompt} is replaced.
  * The defaults let the agent edit files in the throwaway folder; whether it may also run commands is
- * each agent's own setting. Change them in ~/.vitals/canary/agents.json.
+ * each agent's own setting. Change them in ~/.agentbudgie/vitals/canary/agents.json.
  */
 export const DEFAULT_COMMANDS: Partial<Record<Agent, string[]>> = {
   "claude-code": ["claude", "-p", "{prompt}", "--permission-mode", "acceptEdits"],
@@ -140,7 +140,7 @@ export function runCanary(home: string, o: RunOptions): Run[] {
   if (!command) throw new Error(`there's no command to run ${AGENT_LABELS[o.agent]} without asking: add one in ${join(canaryDir(home), "agents.json")}`);
   const all = loadTasks(home);
   const tasks = o.tasks?.length ? all.filter((t) => o.tasks!.includes(t.name)) : all;
-  if (!tasks.length) throw new Error("no canary tasks yet: add one with vitals canary add");
+  if (!tasks.length) throw new Error("no canary tasks yet: add one with budgie vitals canary add");
   const reader = READERS.find((r) => r.agent === o.agent)!;
   const runs: Run[] = [];
   for (const t of tasks) {

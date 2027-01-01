@@ -1,39 +1,38 @@
-#!/usr/bin/env node
-// The `vitals` command.
-import { readFileSync, realpathSync } from "node:fs";
+// `budgie vitals`: loaded only when that command runs, never by the hook.
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AGENT_LABELS, agentOf, localDay, type Agent } from "./record.js";
 import { compareData, compareText, dayShift, reportData, reportText, unitsOf, type Field } from "./report.js";
 import { addTask, commandFor, loadRuns, loadTasks, removeTask, runCanary, canaryTotals } from "./canary.js";
 import { cardText, compareCard, reportCard } from "./card.js";
-import { scan, vitalsHome } from "./scan.js";
+import { moveOldHome, scan, vitalsHome } from "./scan.js";
 import { bySignal, pickSessions, scanSummary, sessionsTable, signalKey, signalOptions, signalTable, type SignalKey } from "./sessions.js";
 
-const help = () => `vitals: a check-up for your coding agent, from the session logs already on your machine.
+const help = () => `budgie vitals: a check-up for your coding agent, from the session logs already on your machine.
 
 Usage:
-  vitals report [--days 7] [--baseline 28] [--until YYYY-MM-DD] [--agent NAME] [--json]
+  budgie vitals report [--days 7] [--baseline 28] [--until YYYY-MM-DD] [--agent NAME] [--json]
       This week against your usual, per agent, model and signal, and what changed at the same time.
       --until    the day after the window (default: tomorrow, so the window ends today)
 
-  vitals compare --version A B | --model A B | --effort A B | --agent A B [--days 90] [--json]
+  budgie vitals compare --version A B | --model A B | --effort A B | --agent A B [--days 90] [--json]
       Two versions, models, effort levels or agents side by side. Versions and effort levels
       are compared within each agent and model.
 
-  vitals card [--days 7] [--agent NAME] [--json]
-  vitals card --version A B | --model A B | --effort A B | --agent A B [--days 90] [--json]
+  budgie vitals card [--days 7] [--agent NAME] [--json]
+  budgie vitals card --version A B | --model A B | --effort A B | --agent A B [--days 90] [--json]
       The report, or a comparison, as a short Markdown card to paste into an issue or a post.
       Numbers, agent, model, version and effort only: no prompts, code, paths, project names
       or session ids.
 
-  vitals canary add NAME --dir FOLDER --prompt TEXT --check COMMAND
-  vitals canary run [--agent NAME] [--task NAME] [--times 1] --yes
-  vitals canary [list] | remove NAME
+  budgie vitals canary add NAME --dir FOLDER --prompt TEXT --check COMMAND
+  budgie vitals canary run [--agent NAME] [--task NAME] [--times 1] --yes
+  budgie vitals canary [list] | remove NAME
       Optional, off until you use it: re-run a few small tasks of your own in throwaway copies
       to confirm what the logs suggest. It runs your agent, so it uses your tokens or quota.
 
-  vitals sessions [--days 30] [--signal <name>] [--agent NAME] [--all] [--json] [--no-cache]
+  budgie vitals sessions [--days 30] [--signal <name>] [--agent NAME] [--all] [--json] [--no-cache]
       One line per session: when, how long, model, version, effort and raw counts.
       --signal   sessions by one signal, worst first, with the counts behind it:
                  ${signalOptions()}
@@ -44,10 +43,9 @@ Usage:
   --agent NAME  only one agent: claude-code, codex, gemini-cli or antigravity-cli
                 (claude, codex, gemini and antigravity work too)
 
-  vitals --version
-  vitals help
+  budgie vitals help
 
-Vitals only reads logs. It sends nothing anywhere and keeps only counts in ~/.vitals/.
+vitals only reads logs. It sends nothing anywhere and keeps only counts, in ~/.agentbudgie/vitals/.
 It reads Claude Code, Codex, Gemini CLI and Antigravity CLI.`;
 
 function version(): string {
@@ -119,14 +117,16 @@ export function main(argv: string[]): number {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") { console.log(help()); return 0; }
   if (cmd === "--version" || cmd === "-v") { console.log(version()); return 0; }
-  if (cmd === "canary") return canary(rest);
-  if (cmd !== "sessions" && cmd !== "report" && cmd !== "compare" && cmd !== "card") {
-    console.error(`vitals: unknown command "${cmd}". Try: vitals help`);
+  if (cmd !== "sessions" && cmd !== "report" && cmd !== "compare" && cmd !== "card" && cmd !== "canary") {
+    console.error(`budgie vitals: unknown command "${cmd}". Try: budgie vitals help`);
     return 2;
   }
+  const moved = moveOldHome();
+  if (moved) console.error(`budgie vitals: ${moved}`);  // stderr, so --json output stays clean
+  if (cmd === "canary") return canary(rest);
 
   let f: Flags;
-  try { f = parseFlags(rest, cmd === "report" || cmd === "card" ? 7 : cmd === "compare" ? 90 : 30, cmd); } catch (e) { console.error(`vitals: ${(e as Error).message}`); return 2; }
+  try { f = parseFlags(rest, cmd === "report" || cmd === "card" ? 7 : cmd === "compare" ? 90 : 30, cmd); } catch (e) { console.error(`budgie vitals: ${(e as Error).message}`); return 2; }
   if (cmd === "report") return report(f);
   if (cmd === "compare") return compare(f);
   if (cmd === "card") return card(f);
@@ -160,7 +160,7 @@ function report(f: Flags): number {
 }
 
 function compare(f: Flags): number {
-  if (!f.compare) { console.error("vitals: compare needs --version A B, --model A B or --effort A B"); return 2; }
+  if (!f.compare) { console.error("budgie vitals: compare needs --version A B, --model A B or --effort A B"); return 2; }
   const from = dayShift(localDay(Date.now()), -f.days);
   const { records } = scan({ sinceMs: new Date(`${from}T00:00:00`).getTime(), useCache: f.cache });
   const d = compareData(unitsOf(records, f.all), f.compare.field, f.compare.a, f.compare.b, from);
@@ -169,7 +169,7 @@ function compare(f: Flags): number {
 }
 
 function card(f: Flags): number {
-  const tool = `sessionvitals ${version()}`;
+  const tool = `agentbudgie ${version()}`;
   if (f.compare) {
     const from = dayShift(localDay(Date.now()), -(f.daysSet ? f.days : 90));
     const { records } = scan({ sinceMs: new Date(`${from}T00:00:00`).getTime(), useCache: f.cache });
@@ -205,7 +205,7 @@ function canary(args: string[]): number {
   try {
     if (sub === "list") {
       const tasks = loadTasks(home), runs = loadRuns(home);
-      if (!tasks.length) { console.log("No canary tasks. Add one with: vitals canary add NAME --dir FOLDER --prompt TEXT --check COMMAND"); return 0; }
+      if (!tasks.length) { console.log("No canary tasks. Add one with: budgie vitals canary add NAME --dir FOLDER --prompt TEXT --check COMMAND"); return 0; }
       for (const t of tasks) {
         const mine = runs.filter((r) => r.task === t.name);
         const last = mine[mine.length - 1];
@@ -223,7 +223,7 @@ function canary(args: string[]): number {
     }
     if (sub === "remove") {
       const name = rest[0] ?? "";
-      if (!removeTask(home, name)) { console.error(`vitals: no canary task called "${name}"`); return 2; }
+      if (!removeTask(home, name)) { console.error(`budgie vitals: no canary task called "${name}"`); return 2; }
       console.log(`Removed ${name} and its copy. Its past runs stay in the history.`);
       return 0;
     }
@@ -233,7 +233,7 @@ function canary(args: string[]): number {
       if (!Number.isInteger(times) || times < 1 || times > 10) throw new Error("--times needs a whole number from 1 to 10");
       const names = opts("task");
       const tasks = loadTasks(home).filter((t) => !names.length || names.includes(t.name));
-      if (!tasks.length) throw new Error(names.length ? `no canary task called ${names.join(", ")}` : "no canary tasks yet: add one with vitals canary add");
+      if (!tasks.length) throw new Error(names.length ? `no canary task called ${names.join(", ")}` : "no canary tasks yet: add one with budgie vitals canary add");
       const command = commandFor(home, agent);
       if (!command) throw new Error(`there's no command to run ${AGENT_LABELS[agent]} without asking: add one to ${home}/canary/agents.json`);
       if (!rest.includes("--yes")) {
@@ -246,18 +246,11 @@ function canary(args: string[]): number {
         console.log(`${r.task}: ${r.passed ? "passed" : "failed"} in ${r.seconds}s${r.model ? ` (${r.model}, ${r.version ?? "?"}, ${r.effort ?? "?"})` : " (no session log found)"}`) });
       return 0;
     }
-    console.error(`vitals: unknown canary command "${sub}". Try: vitals help`);
+    console.error(`budgie vitals: unknown canary command "${sub}". Try: budgie vitals help`);
     return 2;
   } catch (e) {
-    console.error(`vitals: ${(e as Error).message}`);
+    console.error(`budgie vitals: ${(e as Error).message}`);
     return 2;
   }
 }
 
-/** True when this file is the program that was run (directly, or through a bin link of any name). */
-function isMain(): boolean {
-  if (!process.argv[1]) return false;
-  try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
-}
-const invoked = isMain();
-if (invoked) process.exitCode = main(process.argv.slice(2));

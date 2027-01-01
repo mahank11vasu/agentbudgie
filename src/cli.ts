@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// budgie init | uninstall | status | extend | savepoint | report | replay | hook | statusline
+// budgie init | uninstall | status | extend | savepoint | report | replay | blocks | doctor | vitals | hook | statusline
 import { doctorText } from "./doctor.js";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
@@ -36,6 +36,8 @@ const HELP = `agentbudgie: a budgie on your coding agent's shoulder.
         what the secrets guard refused, and why (last 7 days by default), to check none were wrong stops
   budgie doctor
         what's installed, what's on, and what the secrets guard can enforce on each agent
+  budgie vitals report | compare | card | sessions | canary
+        is the agent working differently this week, and what changed with it (budgie vitals help)
 
 Config: ~/.agentbudgie/config.json, and .agentbudgie.json in a project (see the README).`;
 
@@ -323,6 +325,12 @@ async function main(argv: string[]): Promise<void> {
     case "replay": return replay(args);
     case "blocks": return blocks(args);
     case "doctor": console.log(doctorText(process.cwd())); return;
+    case "vitals": {
+      // Loaded here and only here: the hook (budgie hook) never loads vitals' code.
+      const vitals = await import("./vitals/cli.js");
+      process.exitCode = vitals.main(args);
+      return;
+    }
     case "--version": case "-v": console.log(version()); return;
     default: console.log(HELP);
   }
