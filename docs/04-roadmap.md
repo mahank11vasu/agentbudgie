@@ -92,13 +92,13 @@ Coding agents read `.env` files, print keys into tool output and sometimes commi
 - **Result:** run over the same 567 cuts, 0.1.1 leaves 523 whole (the agent had gone back for 74% of those). 127 tests; big-output accuracy cases 35 → 48, all right.
 - **Not changed, by design:** the loop, repeat-failure and re-read stops refuse once and let a deliberate repeat through. Only budgets and the secrets guard are hard stops.
 
-## 0.2.0: vitals joins (in progress)
+## 0.2.0: vitals joins ✅
 
 - **Why:** two small tools that both read agent logs are harder to explain and install than one. vitals (built as sessionvitals, never released) joins as `budgie vitals`, with its history.
 - **Step 1 ✅** the code and its 25 commits in `src/vitals`, `test/vitals`, `scripts/vitals` and `docs/vitals`; one test run for both (170 tests); vitals' accuracy output unchanged.
 - **Step 2 ✅** `budgie vitals report | compare | card | sessions | canary`; data in `~/.agentbudgie/vitals`, with a one-time move from `~/.vitals`; the hook never loads vitals (tested); startup time unchanged.
 - **Step 3 ✅** a vitals line at the end of `budgie report`, vitals in `budgie doctor`, the docs and the demo GIF.
-- **Step 4** same numbers as the stand-alone tool on real logs, hook timing, package and clean-install checks, a live run, then release on a yes.
+- **Step 4 ✅** on real logs, `budgie vitals` gave byte-for-byte the same output as the stand-alone tool (9 commands, plus a cold 7-day read); hook median 35.1 ms before and after; a clean install from the package; a live run in Claude Code; the canary with agentbudgie guarding it (a budget stop is recorded as a failed run). Released 1 Jan 2027.
 
 ## Accuracy
 
