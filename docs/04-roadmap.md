@@ -100,7 +100,7 @@ Coding agents read `.env` files, print keys into tool output and sometimes commi
 - **Step 3 ✅** a vitals line at the end of `budgie report`, vitals in `budgie doctor`, the docs and the demo GIF.
 - **Step 4 ✅** on real logs, `budgie vitals` gave byte-for-byte the same output as the stand-alone tool (9 commands, plus a cold 7-day read); hook median 35.1 ms before and after; a clean install from the package; a live run in Claude Code; the canary with agentbudgie guarding it (a budget stop is recorded as a failed run). Released 1 Jan 2027.
 
-## 0.2.1: five fixes
+## 0.2.1: five fixes ✅
 
 - **Why:** a check of edge cases after 0.2.0 on real use (notes kept privately) found five things worth fixing now.
 - The secrets guard let no `.env` pipeline through, even one that shows names only (a real wrong stop): `sed` whose every command keeps the name and drops the value, and `awk -F=` that prints `$1`, are now allowed.
@@ -108,7 +108,7 @@ Coding agents read `.env` files, print keys into tool output and sometimes commi
 - The hooks name the Node that ran `budgie init`; with nvm, removing that version breaks them without a word. `budgie doctor` now checks each hook command, and `budgie init` warns.
 - The vitals line in `budgie report` could read gigabytes of logs on a first run; over 512 MB unread it is left out with a note.
 - `budgie blocks` cut refused commands at 160 characters; it keeps 2,000 now, with `--full`.
-- **Result:** 189 tests; refuse-commands accuracy 171 cases, 5 wrong stops (0.2.0's rule: 9 on the same cases).
+- **Result:** 189 tests; refuse-commands accuracy 171 cases, 5 wrong stops (0.2.0's rule: 9 on the same cases). Released 1 Jan 2027.
 
 ## Accuracy
 
