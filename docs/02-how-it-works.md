@@ -153,6 +153,17 @@ Not covered on any agent: a secret pasted into a prompt (the agent has it before
 
 `budgie doctor` prints all of this for the machine it runs on.
 
+## vitals (`budgie vitals`)
+
+The rules above act while a session runs. `budgie vitals` looks back: it reads the session logs each agent already keeps, works out a few plain signals per session (blind edits, tool errors, give-up phrases, done without proof, interrupts, corrections, loops, edits undone; read before edit and work per prompt for context) and compares this week with the 28 days before, per agent and model.
+
+- **Separate from the hook.** It's loaded only when `budgie vitals` or `budgie report` runs; the hook never loads its code (a test follows the hook's imports to check). It needs no hooks at all, so it works on history from before agentbudgie was installed.
+- **Its own log readers**, one per agent, with a cache per log file (`~/.agentbudgie/vitals/cache/`), so a run after the first reads only new lines. They are separate from the hook's token counting for now.
+- **The line in `budgie report`** reads only what vitals has cached plus what's new since. Before the first `budgie vitals` run it doesn't read the whole history; it says how to start.
+- **Moving from the stand-alone sessionvitals:** the first real `budgie vitals` command moves `~/.vitals` to `~/.agentbudgie/vitals` if the new folder is empty, and leaves a `MOVED.txt`. It never merges two folders. `VITALS_HOME` overrides the folder.
+
+The signals, the usual range, flags and their accuracy, the card and the canary are in [vitals/02 · How it works](vitals/02-how-it-works.md).
+
 ## Known limits
 
 - **No "end session" command exists for hooks.** We stop the agent's turn and refuse tool calls. The user decides whether to end the session or extend.

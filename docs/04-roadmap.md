@@ -92,6 +92,14 @@ Coding agents read `.env` files, print keys into tool output and sometimes commi
 - **Result:** run over the same 567 cuts, 0.1.1 leaves 523 whole (the agent had gone back for 74% of those). 127 tests; big-output accuracy cases 35 → 48, all right.
 - **Not changed, by design:** the loop, repeat-failure and re-read stops refuse once and let a deliberate repeat through. Only budgets and the secrets guard are hard stops.
 
+## 0.2.0: vitals joins (in progress)
+
+- **Why:** two small tools that both read agent logs are harder to explain and install than one. vitals (built as sessionvitals, never released) joins as `budgie vitals`, with its history.
+- **Step 1 ✅** the code and its 25 commits in `src/vitals`, `test/vitals`, `scripts/vitals` and `docs/vitals`; one test run for both (170 tests); vitals' accuracy output unchanged.
+- **Step 2 ✅** `budgie vitals report | compare | card | sessions | canary`; data in `~/.agentbudgie/vitals`, with a one-time move from `~/.vitals`; the hook never loads vitals (tested); startup time unchanged.
+- **Step 3 ✅** a vitals line at the end of `budgie report`, vitals in `budgie doctor`, the docs and the demo GIF.
+- **Step 4** same numbers as the stand-alone tool on real logs, hook timing, package and clean-install checks, a live run, then release on a yes.
+
 ## Accuracy
 
 How often each rule steps in when it should, and lets a call through when it should. `npm run accuracy` prints the table from [test/accuracy/](../test/accuracy/): 556 hand-labelled cases, each marked "should step in" or "should let through" (secrets in output, `.env` values, commands, file tools, commits, loops, repeat failures, re-reads, big output). A wrong stop is a false positive, a miss is a false negative; precision is stops that were right out of all stops, recall is stops made out of stops that were due. The tests fail if a case marked as a known gap starts passing, so the gap list can't go stale.

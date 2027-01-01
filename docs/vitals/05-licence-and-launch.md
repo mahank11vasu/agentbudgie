@@ -1,5 +1,7 @@
 # 05 · Licence and launch
 
+> Written for a stand-alone launch that didn't happen: vitals joined agentbudgie in 0.2.0 as `budgie vitals`, under agentbudgie's MIT licence. Kept as the record of how the name and the launch were worked out.
+
 ## Licence
 
 MIT.
@@ -30,7 +32,7 @@ Checked again on 21 Dec 2026, on npm and on GitHub:
 
 Each step on a yes; nothing goes public before.
 
-1. **A week of daily use.** `vitals report` once a day on real history; note anything wrong or unclear.
+1. **A week of daily use.** `budgie vitals report` once a day on real history; note anything wrong or unclear.
 2. **The name.** `sessionvitals`, set in `package.json` and the README. On the day: a last check that it is still free on npm, and rename the GitHub repo to match.
 3. **The package.** Remove `"private": true`. `repository`, `homepage` and `bugs` are set already, to the renamed repo, so the README's links to `docs/` work on npm once step 2 is done.
 4. **The repo public.** The commits already use the GitHub no-reply email. Check the docs once more for anything private.

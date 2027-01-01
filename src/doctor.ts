@@ -1,6 +1,7 @@
 // budgie doctor: what's installed, what's on, and what each agent can really enforce. No overclaiming:
 // where an agent can't do something, it says so.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { home, loadConfig } from "./config.js";
 import { AGENTS, settingsPath, type AgentName } from "./install.js";
@@ -44,6 +45,35 @@ export function selfTest(): string[] {
   return fails;
 }
 
+/**
+ * Where `budgie vitals` keeps its data. The same rule as vitalsHome() in src/vitals/scan.ts (a test
+ * keeps the two in step), written out here so doctor, like the hook, never loads vitals' code.
+ */
+export function vitalsDir(env: NodeJS.ProcessEnv = process.env): string {
+  return env.VITALS_HOME || join(env.AGENTBUDGIE_HOME || join(homedir(), ".agentbudgie"), "vitals");
+}
+
+/** The vitals lines: where its data is, how many session files it has read, and an old ~/.vitals if one is left. */
+export function vitalsLines(env: NodeJS.ProcessEnv = process.env, old = join(homedir(), ".vitals")): string[] {
+  const dir = vitalsDir(env);
+  const cache = join(dir, "cache");
+  let files = 0, agents = 0;
+  try {
+    for (const f of readdirSync(cache).filter((n) => n.endsWith(".json"))) {
+      const n = Object.keys((JSON.parse(readFileSync(join(cache, f), "utf8")) as { files?: object }).files ?? {}).length;
+      files += n;
+      if (n) agents++;
+    }
+  } catch { /* no cache yet */ }
+  const lines = ["vitals (budgie vitals)",
+    `  data: ${dir}`,
+    `  ${files ? `session files read: ${files}, from ${agents} agent${agents === 1 ? "" : "s"}` : "not run yet: try budgie vitals report"}`];
+  if (!env.VITALS_HOME && existsSync(old) && !existsSync(join(old, "MOVED.txt"))) {
+    lines.push(`  ${old} from the old stand-alone vitals is still there: the next budgie vitals command moves it, if ${dir} is empty`);
+  }
+  return lines;
+}
+
 export function doctorText(cwd: string): string {
   const cfg = loadConfig(cwd);
   const s = cfg.secrets;
@@ -75,6 +105,7 @@ export function doctorText(cwd: string): string {
       `    guard commands, commits  ${c.commands}`);
     if (c.note) lines.push(`    note: ${c.note}`);
   }
+  lines.push("", ...vitalsLines());
   lines.push("",
     "Not covered on any agent",
     "  - a secret you paste into a prompt yourself (the agent sees it before any hook runs)",

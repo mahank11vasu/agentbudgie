@@ -1,9 +1,9 @@
-# Draws docs/demo.gif: `sessionvitals report` on the made-up logs from scripts/sample-logs.mjs, where a new
+# Draws docs/vitals/demo.gif: `budgie vitals report` on the made-up logs from scripts/vitals/sample-logs.mjs, where a new
 # CLI version arrives in the last week and fails more tool calls.
 # The report text is real: this script writes the sample logs, runs the built CLI on them and shows its
 # output (some table rows left out where it says "…"). Only the drawing is made here.
 # Frames are drawn by render.swift (macOS text drawing) and put together by ffmpeg.
-# Run on a Mac with ffmpeg, after `npm run build`: python3 scripts/demo/make_gif.py
+# Run on a Mac with ffmpeg, after `npm run build`: python3 scripts/vitals/demo/make_gif.py
 import json
 import os
 import subprocess
@@ -20,7 +20,7 @@ def report_lines() -> list:
         subprocess.run(["node", str(REPO / "scripts" / "vitals" / "sample-logs.mjs"), home], check=True, capture_output=True)
         env = {**os.environ, "CLAUDE_CONFIG_DIR": f"{home}/.claude", "CODEX_HOME": f"{home}/.codex",
                "GEMINI_CLI_HOME": f"{home}/g", "ANTIGRAVITY_CLI_HOME": f"{home}/a", "VITALS_HOME": f"{home}/v"}
-        out = subprocess.run(["node", str(REPO / "build" / "src" / "vitals" / "cli.js"), "report"], env=env, check=True,
+        out = subprocess.run(["node", str(REPO / "build" / "src" / "cli.js"), "vitals", "report"], env=env, check=True,
                              capture_output=True, text=True).stdout.splitlines()
     claude = out[: next(i for i, l in enumerate(out) if l.startswith("Codex"))]
     lines, cut = [], False
@@ -42,7 +42,7 @@ def report_lines() -> list:
 
 
 def script() -> list:
-    return [("cmd", "npx sessionvitals report"), ("wait", "")] + report_lines()
+    return [("cmd", "budgie vitals report"), ("wait", "")] + report_lines()
 
 
 def frames(spec):
@@ -74,7 +74,7 @@ def build(target: Path):
     here = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "frames.json").write_text(json.dumps([f for f, _ in spec]))
-        subprocess.run(["swift", str(here / "render.swift"), str(Path(tmp) / "frames.json"), tmp, "sessionvitals demo"], check=True)
+        subprocess.run(["swift", str(here / "render.swift"), str(Path(tmp) / "frames.json"), tmp, "budgie vitals demo"], check=True)
         files = [f"{i:04d}.png" for i in range(len(spec))]
         listing = "".join(f"file '{f}'\nduration {ms / 1000}\n" for f, (_, ms) in zip(files, spec)) + f"file '{files[-1]}'\n"
         (Path(tmp) / "list.txt").write_text(listing)
