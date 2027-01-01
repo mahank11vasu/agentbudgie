@@ -10,7 +10,7 @@ One branch per step; each step merges only after review.
 ## Step 1: Read and tag (Claude Code)
 
 - Reader for Claude Code logs, session records, fingerprints, the cache.
-- `vitals sessions` prints each session's fingerprint and raw counts.
+- `budgie vitals sessions` prints each session's fingerprint and raw counts.
 - **Done when:** a month of real history reads in under a minute the first time and a few seconds after, and the counts match a hand check of five sessions.
 
 **So far:**
@@ -30,7 +30,7 @@ One branch per step; each step merges only after review.
 - **Done when:** on twenty real sessions, the signals match what a person reading them would say.
 
 **So far:**
-- All ten signals, `vitals sessions --signal <name>` (the sessions behind a number, worst first, with the counts it comes from), and 19 tests on made-up logs.
+- All ten signals, `budgie vitals sessions --signal <name>` (the sessions behind a number, worst first, with the counts it comes from), and 19 tests on made-up logs.
 - Checked against a month of real history (58 sessions, 187 subagent runs, 41,000 tool calls): every match of every signal was traced back to the lines that caused it and read. Each rule below was changed until what's left reads right.
 - Reading the whole month with the signals still takes about 6 seconds.
 
@@ -46,13 +46,13 @@ One branch per step; each step merges only after review.
 ## Step 3: Baselines, flags and the report
 
 - Fingerprints, baselines, the flag rule, "not enough data", "what changed", the project check.
-- `vitals report`, `vitals compare`.
+- `budgie vitals report`, `budgie vitals compare`.
 - **Done when:** on real history it flags at least one known version or model change and stays quiet on quiet weeks; thresholds adjusted and written down.
 
 **So far:**
-- `vitals report` and `vitals compare`, the flag rule and its thresholds (written down in [02 · How it works](02-how-it-works.md#baselines-and-flags)), and 9 more tests (28 in all).
+- `budgie vitals report` and `budgie vitals compare`, the flag rule and its thresholds (written down in [02 · How it works](02-how-it-works.md#baselines-and-flags)), and 9 more tests (28 in all).
 - Run on every week of real history (16 model-weeks, Oct to Dec) as if it were "this week":
-  - **The known change is flagged.** The week the effort level went from medium to high (97% of the work that week, 4% before), tool errors were 93% higher, and the report names the effort change as what changed. `vitals compare --effort high medium` over the whole history agrees (51% more tool errors on high), and says the high-effort days were all on two CLI versions, so the version may be part of it.
+  - **The known change is flagged.** The week the effort level went from medium to high (97% of the work that week, 4% before), tool errors were 93% higher, and the report names the effort change as what changed. `budgie vitals compare --effort high medium` over the whole history agrees (51% more tool errors on high), and says the high-effort days were all on two CLI versions, so the version may be part of it.
   - **Quiet weeks stay quiet:** 13 of 16 model-weeks have no flag. The other two flags are "better" (fewer tool errors), each in a week a new CLI version arrived.
 
 **Found on the way:**
@@ -69,7 +69,7 @@ One branch per step; each step merges only after review.
 **So far:**
 - One shared session builder; the Claude Code reader now runs on it and gives the same numbers as before on all 278 finished sessions.
 - Codex and Antigravity CLI readers, checked on all the real logs here; a Gemini CLI reader from its documented format, on made-up chats. What each can't give is in [02 · How it works](02-how-it-works.md#what-each-agents-log-cant-give).
-- Reports group by agent and model; `vitals compare --agent A B` puts two agents side by side; `--agent` shows one. 8 more tests (36 in all).
+- Reports group by agent and model; `budgie vitals compare --agent A B` puts two agents side by side; `--agent` shows one. 8 more tests (36 in all).
 - The whole history (4 agents, 6.2 GB) reads in 8.5 s the first time and 0.1 s from the cache, under 300 MB of memory.
 
 **Found on the way:**
@@ -82,14 +82,14 @@ One branch per step; each step merges only after review.
 
 ## Step 5: The card, and an optional canary
 
-- `vitals card`: numbers only, made to paste into an issue or a post.
+- `budgie vitals card`: numbers only, made to paste into an issue or a post.
 - Optional canary: re-run 5 to 10 of your own past small tasks on demand, to confirm a flag. Off by default, because it costs tokens.
 - **Done when:** the card has no prompt, code, path or project name in it (checked by a test), and the canary is clearly opt-in.
 
 **So far:**
-- `vitals card`, for the report or any comparison, as Markdown or JSON. On this machine's history it shows one card group per agent and model, with the CLI versions and effort levels behind each.
+- `budgie vitals card`, for the report or any comparison, as Markdown or JSON. On this machine's history it shows one card group per agent and model, with the CLI versions and effort levels behind each.
 - The test: a month of made-up sessions full of private-looking project names, paths, prompts, code, replies and session ids; none reach any of five forms of the card. A model name that is really a path shows as "other".
-- `vitals canary add / run / list / remove`. `run` does nothing without `--yes` and says what it would run and that it uses tokens. Tested with a fake agent only: no real agent was run.
+- `budgie vitals canary add / run / list / remove`. `run` does nothing without `--yes` and says what it would run and that it uses tokens. Tested with a fake agent only: no real agent was run.
 - 3 more tests (39 in all).
 
 **Found on the way:**
@@ -108,6 +108,8 @@ One branch per step; each step merges only after review.
 - A smoke test (`npm run smoke`): packs the package, runs it with `npx` from the tarball in a throwaway home folder, and checks help, sessions, report (the planted change is flagged and its version named; Codex stays quiet), card, compare and the canary's guard. CI runs it on macOS, Linux and Windows, Node 18 and 22.
 - The README rewritten for launch: what it shows, the agents, the commands, what it can't tell you, privacy.
 - The launch checklist is in [05 · Licence and launch](05-licence-and-launch.md#launch-checklist).
+
+**What happened instead:** vitals never launched on its own. In 0.2.0 it joined agentbudgie as `budgie vitals`, with its history; see agentbudgie's [roadmap](../04-roadmap.md). The smoke test is now `node scripts/vitals/smoke.mjs`, and CI runs it on Linux and Windows.
 
 ## Accuracy
 

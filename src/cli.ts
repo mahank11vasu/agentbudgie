@@ -254,6 +254,11 @@ async function report(args: string[]): Promise<void> {
     return;
   }
   console.log(formatReport(r, label));
+  try {
+    const { weekLine } = await import("./vitals/summary.js");   // loaded here only, like budgie vitals
+    const line = weekLine();
+    if (line) console.log(`\n${line}`);
+  } catch { /* vitals must never break the report */ }
 }
 
 async function replay(args: string[]): Promise<void> {

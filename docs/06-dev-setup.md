@@ -11,7 +11,9 @@
 cd agentbudgie
 npm install          # dev tools only: typescript and @types/node
 npm run build        # src/ -> build/
-npm test             # node --test
+npm test             # node --test: agentbudgie's tests and vitals' together
+node scripts/smoke.mjs          # packs it and runs init, the hook and uninstall in a throwaway home
+node scripts/vitals/smoke.mjs   # packs it and runs budgie vitals on made-up logs in a throwaway home
 ```
 
 ## Trying it on a real session without touching your main setup

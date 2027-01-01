@@ -1,5 +1,7 @@
 # 00 · Overview
 
+> vitals began as its own tool (sessionvitals) and is now part of agentbudgie: `budgie vitals`. These are its design docs, kept up to date with the commands and paths.
+
 ## The problem
 
 People who use coding agents every day keep saying the same thing: "it got worse this week". It edits files it hasn't looked at, it gives up sooner, it says "done" when it isn't, it needs more correcting. Sometimes they're right, and a model, a CLI release or a default setting really did change. Sometimes it's their own work that changed. Today almost nobody can tell which.
@@ -26,9 +28,9 @@ A small local tool that reads those logs, measures a handful of plain signals fo
 ## What v1 does
 
 - Reads Claude Code's session logs first; then Codex, Gemini CLI and Antigravity CLI.
-- `vitals report`: this week against your normal, per signal, with what changed.
-- `vitals compare`: two versions, models or effort levels side by side.
-- `vitals card`: a short summary with numbers only (no prompts, code, file names or project names), safe to paste into an issue or a post.
+- `budgie vitals report`: this week against your normal, per signal, with what changed.
+- `budgie vitals compare`: two versions, models or effort levels side by side.
+- `budgie vitals card`: a short summary with numbers only (no prompts, code, file names or project names), safe to paste into an issue or a post.
 - Everything stays on the machine.
 
 ## What v1 does not do
@@ -42,4 +44,4 @@ A small local tool that reads those logs, measures a handful of plain signals fo
 
 - On a month of real history, it flags a known CLI or model change, and stays quiet on weeks where nothing changed.
 - The signals for a session match what a person reading that session would say (checked on a sample by hand).
-- `vitals card` output is something people actually paste into issues.
+- `budgie vitals card` output is something people actually paste into issues.

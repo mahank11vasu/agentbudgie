@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 (not released yet)
+
+vitals joins agentbudgie. `budgie vitals` reads the session logs your agents already keep and says,
+with numbers, whether the agent has been working differently this week, and what changed with it.
+
+- `budgie vitals report | compare | card | sessions | canary` (from sessionvitals, which was never released).
+- `budgie report` ends with one line from vitals; `budgie doctor` shows where vitals keeps its data.
+- vitals keeps its data in `~/.agentbudgie/vitals`; an old `~/.vitals` is moved there once.
+- The hook never loads vitals' code, so it is exactly as fast as before.
+
 ## 0.1.1 (31 Dec 2026)
 
 Big-output cuts that stick. A check of real use found that most cuts were files the agent had

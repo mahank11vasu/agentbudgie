@@ -1,7 +1,7 @@
 {
   "name": "agentbudgie",
-  "version": "0.1.1",
-  "description": "A budgie on your coding agent's shoulder: stops loops, re-reads, huge outputs and runaway sessions before they burn your quota.",
+  "version": "0.2.0",
+  "description": "A budgie on your coding agent's shoulder: stops loops, re-reads, huge outputs and runaway sessions before they burn your quota, and shows whether your agent is working differently this week.",
   "type": "module",
   "bin": {
     "agentbudgie": "build/src/cli.js",
@@ -34,6 +34,8 @@
     "hooks",
     "tokens",
     "budget",
+    "regression",
+    "session-logs",
     "ai-agents"
   ],
   "license": "MIT",

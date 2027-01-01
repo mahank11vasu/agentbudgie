@@ -23,6 +23,7 @@ A small local tool that sits on the agent's shoulder through the agent's own hoo
 - **Big output trim:** an oversized command output is cut to its start and end before the agent reads it. The full output is saved to a file, in case it's needed.
 - **Save point:** when it stops a session, it writes a short note: what was asked, which files were touched, what's left. The next session can start from there.
 - **Report:** `budgie report` shows where a session's tokens went and how much was waste.
+- **Vitals:** `budgie vitals` looks back over the logs your agents already keep and says, with numbers, whether the agent has been working differently this week than your usual, and what changed at the same time (CLI version, model, effort level). It only reads. See [vitals](vitals/README.md).
 
 ## Who it's for
 

@@ -7,7 +7,7 @@ agent logs  ->  readers  ->  session records  ->  signals  ->  baselines  ->  re
 
 ## Readers
 
-One small reader per agent works out what each log line means (a prompt, a reply, a tool call and its result, an interrupt) and hands it to one shared builder ([src/builder.ts](../src/builder.ts)), which keeps the clock, the session-days, the counts and the signals the same for every agent. Each tool call is given a kind (read, edit, write, shell or other) so the signals don't need to know the agent's own tool names.
+One small reader per agent works out what each log line means (a prompt, a reply, a tool call and its result, an interrupt) and hands it to one shared builder ([src/builder.ts](../../src/vitals/builder.ts)), which keeps the clock, the session-days, the counts and the signals the same for every agent. Each tool call is given a kind (read, edit, write, shell or other) so the signals don't need to know the agent's own tool names.
 
 | | Where | Moved by | Fingerprint |
 |---|---|---|---|
@@ -65,7 +65,7 @@ The other signals (give-up phrases, done without proof, corrections, tool errors
 
 ## Signals (first set)
 
-Per session, then summed per day and week. Each has a short, fixed definition; the phrase and command lists are in [src/phrases.ts](../src/phrases.ts), in plain sight.
+Per session, then summed per day and week. Each has a short, fixed definition; the phrase and command lists are in [src/phrases.ts](../../src/vitals/phrases.ts), in plain sight.
 
 | Signal | Definition | Why it matters |
 |---|---|---|
@@ -84,7 +84,7 @@ Per session, then summed per day and week. Each has a short, fixed definition; t
 
 - **The unit is the session-day:** one session's work on one local day with one fingerprint (model, CLI version, effort). Sessions are few and long (a month here had 58, some running for days), so whole sessions are too few to compare; a session that runs over several days or changes model, version or effort becomes several session-days.
 - **Like with like:** sides are compared within one agent and model. Version and effort are what the report checks as "what changed".
-- **Window and baseline:** `vitals report` takes the last 7 days against the 28 before them (`--days`, `--baseline`, `--until`). `vitals compare` takes two versions, models, effort levels or agents over the last 90 days; versions and effort levels are compared within each agent and model. `--agent` shows one agent in `report` and `sessions`.
+- **Window and baseline:** `budgie vitals report` takes the last 7 days against the 28 before them (`--days`, `--baseline`, `--until`). `budgie vitals compare` takes two versions, models, effort levels or agents over the last 90 days; versions and effort levels are compared within each agent and model. `--agent` shows one agent in `report` and `sessions`.
 - **Value:** each side's pooled rate: the signal's count over what it's a rate of (reads over edits, errors over calls, ...), so a long day weighs more than a short one.
 - **Usual range:** the usual value plus the middle 99.5% of how far a made-up week lands from a made-up baseline, both drawn at random from the baseline's session-days (2,000 times, seeded, so the answer repeats). The made-up week has as many session-days as the real one, so a small week gets a wider range. Drawing the baseline too counts its own wobble: 28 days are a sample, not the truth, and leaving that out made false flags 2 to 4 times too common. 99.5% rather than 95% because ten signals are checked every week (see [04](04-roadmap.md#accuracy)). This replaces the plan's "median outside the 10th to 90th percentile": most signals are rare events, so the median of session-days is 0 almost every week.
 - **A flag needs all of these:**
@@ -99,16 +99,16 @@ Per session, then summed per day and week. Each has a short, fixed definition; t
 ## Commands
 
 ```
-vitals report [--days 7]                 this week against your normal, per signal
-vitals compare --version 2.1.329 2.1.336 two slices side by side (also --model, --effort, --agent)
-vitals sessions [--signal blind-edits]   the sessions behind a number, to check by hand
-vitals card [--version A B]              the report or a comparison as a Markdown card, numbers only
-vitals canary add|run|list|remove        optional: re-run small tasks of your own (uses tokens)
+budgie vitals report [--days 7]                 this week against your normal, per signal
+budgie vitals compare --version 2.1.329 2.1.336 two slices side by side (also --model, --effort, --agent)
+budgie vitals sessions [--signal blind-edits]   the sessions behind a number, to check by hand
+budgie vitals card [--version A B]              the report or a comparison as a Markdown card, numbers only
+budgie vitals canary add|run|list|remove        optional: re-run small tasks of your own (uses tokens)
 ```
 
 ## The card
 
-`vitals card` takes the same options as `report`, or a comparison (`--version`, `--model`, `--effort`, `--agent`, each with two values), and prints a short Markdown card for an issue or a post: per agent and model, the CLI versions and effort levels behind it (with their share of the work), the signal table, the flags, what changed, and canary results if there are any. `--json` gives the same numbers as JSON.
+`budgie vitals card` takes the same options as `report`, or a comparison (`--version`, `--model`, `--effort`, `--agent`, each with two values), and prints a short Markdown card for an issue or a post: per agent and model, the CLI versions and effort levels behind it (with their share of the work), the signal table, the flags, what changed, and canary results if there are any. `--json` gives the same numbers as JSON.
 
 What it never holds: prompts, replies, code, file or project names, paths, session ids. The only text from the logs is the agent, model, version and effort, and each goes through a filter that lets only a short plain name through: anything with a slash, or longer than 64 characters, shows as "other". A test builds a month of sessions full of private-looking project names, paths, prompts, code and session ids, and checks that none of them reach any form of the card.
 
@@ -116,11 +116,11 @@ What it never holds: prompts, replies, code, file or project names, paths, sessi
 
 The logs show that something changed; the canary checks whether the agent still does a known job. It's off until you use it, because it runs your agent and so uses your tokens or quota.
 
-- `vitals canary add NAME --dir FOLDER --prompt TEXT --check COMMAND`: a small task of your own. The folder is copied under `~/.vitals/canary/` (without `.git`, `node_modules` and build folders; at most 20 MB and 2,000 files), so later runs start from the same state. The check is a command that exits 0 when the task was done right, like `npm test`.
-- `vitals canary run [--agent NAME] [--task NAME] [--times N] --yes`: without `--yes` it only says what it would run. Each run copies the task to a throwaway folder (`vitals-canary-*`), runs the agent there without asking anything, runs the check, reads the agent's own log of that session for its model, version, effort and signals, and deletes the folder. Canary sessions are left out of `report`, `compare`, `sessions` and the card's main numbers.
-- The commands it runs (`{prompt}` is replaced): `claude -p {prompt} --permission-mode acceptEdits`, `codex exec --full-auto {prompt}`, `gemini -p {prompt} --approval-mode auto_edit`. They can be changed, or one added for another agent, in `~/.vitals/canary/agents.json`. Agents that can run commands on their own can do that outside the throwaway folder too: pick tasks you'd be happy for the agent to work on unattended.
-- Results go to `~/.vitals/canary/runs.jsonl`: when, the task's name, the agent, pass or fail, seconds, the fingerprint and the counts. Not the prompt.
+- `budgie vitals canary add NAME --dir FOLDER --prompt TEXT --check COMMAND`: a small task of your own. The folder is copied under `~/.agentbudgie/vitals/canary/` (without `.git`, `node_modules` and build folders; at most 20 MB and 2,000 files), so later runs start from the same state. The check is a command that exits 0 when the task was done right, like `npm test`.
+- `budgie vitals canary run [--agent NAME] [--task NAME] [--times N] --yes`: without `--yes` it only says what it would run. Each run copies the task to a throwaway folder (`vitals-canary-*`), runs the agent there without asking anything, runs the check, reads the agent's own log of that session for its model, version, effort and signals, and deletes the folder. Canary sessions are left out of `report`, `compare`, `sessions` and the card's main numbers.
+- The commands it runs (`{prompt}` is replaced): `claude -p {prompt} --permission-mode acceptEdits`, `codex exec --full-auto {prompt}`, `gemini -p {prompt} --approval-mode auto_edit`. They can be changed, or one added for another agent, in `~/.agentbudgie/vitals/canary/agents.json`. Agents that can run commands on their own can do that outside the throwaway folder too: pick tasks you'd be happy for the agent to work on unattended.
+- Results go to `~/.agentbudgie/vitals/canary/runs.jsonl`: when, the task's name, the agent, pass or fail, seconds, the fingerprint and the counts. Not the prompt.
 
 ## Privacy
 
-Session records stay in memory or in a cache under `~/.vitals/` (one file per agent). The cache holds, per log file, its path, how far it was read, the session's working folder, its counts and fingerprints, and short hashes of the files and calls it has seen (to tell a read file from an unread one, and a repeated call from a new one): not prompts, replies, file names or code. `vitals card` prints numbers and fingerprint fields only. Canary tasks (their prompts and folder copies) stay in `~/.vitals/canary/`; their run history holds numbers and fingerprints.
+Session records stay in memory or in a cache under `~/.agentbudgie/vitals/` (one file per agent). The cache holds, per log file, its path, how far it was read, the session's working folder, its counts and fingerprints, and short hashes of the files and calls it has seen (to tell a read file from an unread one, and a repeated call from a new one): not prompts, replies, file names or code. `budgie vitals card` prints numbers and fingerprint fields only. Canary tasks (their prompts and folder copies) stay in `~/.agentbudgie/vitals/canary/`; their run history holds numbers and fingerprints.
