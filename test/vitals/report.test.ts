@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyCounts, type Agent } from "../src/record.js";
-import { compareData, compareSides, dayShift, sessionDays, partsOf, reportData, reportText, THRESHOLDS, whatChanged, type Unit } from "../src/report.js";
-import { emptySignals } from "../src/signals.js";
-import { quantile, resampledRates, seeded } from "../src/stats.js";
+import { emptyCounts, type Agent } from "../../src/vitals/record.js";
+import { compareData, compareSides, dayShift, sessionDays, partsOf, reportData, reportText, THRESHOLDS, whatChanged, type Unit } from "../../src/vitals/report.js";
+import { emptySignals } from "../../src/vitals/signals.js";
+import { quantile, resampledRates, seeded } from "../../src/vitals/stats.js";
 
 /** A made-up session-day: `calls` tool calls of which `errors` failed, and `edits` edits after `reads` reads. */
 function unit(day: string, o: { agent?: Agent; session?: string; project?: string; model?: string; version?: string; effort?: string;
@@ -108,7 +108,7 @@ test("compare: versions within each model, and models with only one side are lef
 });
 
 test("report and compare on the command line", async () => {
-  const { main } = await import("../src/cli.js");
+  const { main } = await import("../../src/vitals/cli.js");
   const { mkdtempSync, mkdirSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");

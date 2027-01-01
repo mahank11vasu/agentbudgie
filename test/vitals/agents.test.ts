@@ -6,13 +6,13 @@ import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as zlib from "node:zlib";
-import { record } from "../src/builder.js";
-import { antigravityReader } from "../src/readers/antigravity.js";
-import { codexReader } from "../src/readers/codex.js";
-import { geminiReader } from "../src/readers/gemini.js";
-import type { Reader } from "../src/readers/reader.js";
-import { totalToolCalls } from "../src/record.js";
-import { scanAgent } from "../src/scan.js";
+import { record } from "../../src/vitals/builder.js";
+import { antigravityReader } from "../../src/vitals/readers/antigravity.js";
+import { codexReader } from "../../src/vitals/readers/codex.js";
+import { geminiReader } from "../../src/vitals/readers/gemini.js";
+import type { Reader } from "../../src/vitals/readers/reader.js";
+import { totalToolCalls } from "../../src/vitals/record.js";
+import { scanAgent } from "../../src/vitals/scan.js";
 
 function tmp(): string {
   return mkdtempSync(join(tmpdir(), "vitals-agents-"));

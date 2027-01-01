@@ -5,12 +5,12 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addTask, loadRuns, loadTasks, removeTask, runCanary } from "../src/canary.js";
-import { safe } from "../src/card.js";
-import { main } from "../src/cli.js";
-import { dayShift } from "../src/report.js";
-import { localDay } from "../src/record.js";
-import { scan } from "../src/scan.js";
+import { addTask, loadRuns, loadTasks, removeTask, runCanary } from "../../src/vitals/canary.js";
+import { safe } from "../../src/vitals/card.js";
+import { main } from "../../src/vitals/cli.js";
+import { dayShift } from "../../src/vitals/report.js";
+import { localDay } from "../../src/vitals/record.js";
+import { scan } from "../../src/vitals/scan.js";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "vitals-card-"));
 

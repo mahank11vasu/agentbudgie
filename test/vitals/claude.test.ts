@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readLines } from "../src/lines.js";
-import { claudeRecord, findClaudeFiles, newClaudeState, readClaude } from "../src/readers/claude.js";
-import { totalToolCalls } from "../src/record.js";
-import { cachePath, scanClaude } from "../src/scan.js";
-import { pickSessions, sessionsTable } from "../src/sessions.js";
-import { main } from "../src/cli.js";
+import { readLines } from "../../src/vitals/lines.js";
+import { claudeRecord, findClaudeFiles, newClaudeState, readClaude } from "../../src/vitals/readers/claude.js";
+import { totalToolCalls } from "../../src/vitals/record.js";
+import { cachePath, scanClaude } from "../../src/vitals/scan.js";
+import { pickSessions, sessionsTable } from "../../src/vitals/sessions.js";
+import { main } from "../../src/vitals/cli.js";
 
-const FIXTURES = join(process.cwd(), "test", "fixtures", "claude");
+const FIXTURES = join(process.cwd(), "test", "vitals", "fixtures", "claude");
 const BASIC = join(FIXTURES, "basic.jsonl");
 
 function tmp(): string {

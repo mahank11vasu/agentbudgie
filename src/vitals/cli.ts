@@ -52,7 +52,7 @@ It reads Claude Code, Codex, Gemini CLI and Antigravity CLI.`;
 
 function version(): string {
   const here = dirname(fileURLToPath(import.meta.url));
-  for (const p of [join(here, "..", "..", "package.json"), join(here, "..", "package.json")]) {
+  for (const p of [join(here, "..", "..", "..", "package.json"), join(here, "..", "..", "package.json")]) {
     try { return (JSON.parse(readFileSync(p, "utf8")) as { version: string }).version; } catch { /* next */ }
   }
   return "unknown";

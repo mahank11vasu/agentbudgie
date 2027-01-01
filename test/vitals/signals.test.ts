@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORRECTION, ownWords } from "../src/phrases.js";
-import { claudeRecord, newClaudeState, readClaude } from "../src/readers/claude.js";
+import { CORRECTION, ownWords } from "../../src/vitals/phrases.js";
+import { claudeRecord, newClaudeState, readClaude } from "../../src/vitals/readers/claude.js";
 import { claimsDone, closeTurn, newSignalState, noteCall, notePrompt, noteReplyText, noteResult, shellReads,
-         searchedFiles, signalValues, type Call, type SignalState } from "../src/signals.js";
-import { bySignal, signalKey, signalTable } from "../src/sessions.js";
+         searchedFiles, signalValues, type Call, type SignalState } from "../../src/vitals/signals.js";
+import { bySignal, signalKey, signalTable } from "../../src/vitals/sessions.js";
 
 const CWD = "/work/app";
 let n = 0;

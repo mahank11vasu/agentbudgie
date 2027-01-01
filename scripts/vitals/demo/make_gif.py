@@ -10,17 +10,17 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 KEEP = ("signal ", "read before edit", "blind edits", "tool errors", "edits undone")
 
 
 def report_lines() -> list:
     """The Claude Code part of a real report on the sample logs."""
     with tempfile.TemporaryDirectory() as home:
-        subprocess.run(["node", str(REPO / "scripts" / "sample-logs.mjs"), home], check=True, capture_output=True)
+        subprocess.run(["node", str(REPO / "scripts" / "vitals" / "sample-logs.mjs"), home], check=True, capture_output=True)
         env = {**os.environ, "CLAUDE_CONFIG_DIR": f"{home}/.claude", "CODEX_HOME": f"{home}/.codex",
                "GEMINI_CLI_HOME": f"{home}/g", "ANTIGRAVITY_CLI_HOME": f"{home}/a", "VITALS_HOME": f"{home}/v"}
-        out = subprocess.run(["node", str(REPO / "build" / "src" / "cli.js"), "report"], env=env, check=True,
+        out = subprocess.run(["node", str(REPO / "build" / "src" / "vitals" / "cli.js"), "report"], env=env, check=True,
                              capture_output=True, text=True).stdout.splitlines()
     claude = out[: next(i for i, l in enumerate(out) if l.startswith("Codex"))]
     lines, cut = [], False
@@ -84,6 +84,6 @@ def build(target: Path):
 
 
 if __name__ == "__main__":
-    target = REPO / "docs" / "demo.gif"
+    target = REPO / "docs" / "vitals" / "demo.gif"
     build(target)
     print(target.name, target.stat().st_size // 1024, "KB")

@@ -5,10 +5,10 @@
 //   - labels: a change that comes from new work is marked "maybe the work".
 // Days are noisy on purpose: each day's rates wobble (as real days do) and counts are drawn at random.
 // Usage: npm run build && node scripts/accuracy.mjs [trials]   (default 200 per scenario)
-import { compareSides, dayShift, THRESHOLDS, whatChanged } from "../build/src/report.js";
-import { emptyCounts } from "../build/src/record.js";
-import { emptySignals } from "../build/src/signals.js";
-import { seeded, seedOf } from "../build/src/stats.js";
+import { compareSides, dayShift, THRESHOLDS, whatChanged } from "../../build/src/vitals/report.js";
+import { emptyCounts } from "../../build/src/vitals/record.js";
+import { emptySignals } from "../../build/src/vitals/signals.js";
+import { seeded, seedOf } from "../../build/src/vitals/stats.js";
 
 const TRIALS = Number(process.argv[2] ?? 200);
 // To try other thresholds: BAND=0.99 MIN_CHANGE=0.4 node scripts/accuracy.mjs
