@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 (not released yet)
+## 0.2.1 (1 Jan 2027)
 
 Five fixes from a check of edge cases after 0.2.0.
 
